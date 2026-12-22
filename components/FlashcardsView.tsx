@@ -7,6 +7,7 @@ import {
   ChevronRight,
   RotateCw,
   Shuffle,
+  Trophy,
 } from 'lucide-react';
 import type { Flashcard } from '@/lib/study-types';
 import { shuffleItems, stepIndex } from '@/lib/study-utils';
@@ -28,6 +29,8 @@ export default function FlashcardsView({
 
   const activeCard = deck[currentIndex];
   const isKnown = activeCard ? knownIds.includes(activeCard.id) : false;
+  const allMastered = deck.length > 0 && knownIds.length === deck.length;
+  const masteryPct = deck.length ? Math.round((knownIds.length / deck.length) * 100) : 0;
 
   function goRelative(delta: number) {
     setIsFlipped(false);
@@ -50,110 +53,132 @@ export default function FlashcardsView({
     }
   }
 
-  if (!activeCard) {
-    return null;
-  }
+  if (!activeCard) return null;
 
   return (
     <div className="flex flex-col gap-5" onKeyDown={handleKeyDown}>
-      {/* Top toolbar */}
+      {/* Mastery Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-          <span className="font-mono-nums font-semibold text-[var(--ink)]">
-            Card {currentIndex + 1} of {deck.length}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono-nums">
-            {knownIds.length} of {deck.length} marked known
-          </span>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+            <span className="font-mono-nums font-semibold text-[var(--ink)]">
+              Card {currentIndex + 1} of {deck.length}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-nums">
+              {knownIds.length}/{deck.length} mastered ({masteryPct}%)
+            </span>
+          </div>
+          <div className="h-1.5 w-44 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+            <div
+              className="h-full rounded-full bg-[var(--success)] transition-all duration-300 ease-out"
+              style={{ width: `${masteryPct}%` }}
+            />
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleShuffle}
+          className="flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
+        >
+          <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Shuffle Deck</span>
+        </button>
+      </div>
+
+      {/* Physical Stacked 3D Flip Deck */}
+      <div className="relative px-1 pb-3 pt-2 sm:px-3">
+        {/* Back stack card 2 */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 bottom-0 top-6 rounded-3xl border border-[var(--border)] bg-[var(--surface-subtle)] opacity-55 rotate-[2deg] sm:inset-x-9"
+        />
+        {/* Back stack card 1 */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-3 bottom-1.5 top-4 rounded-3xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] opacity-80 -rotate-[1.2deg] sm:inset-x-6"
+        />
+
+        {/* Active interactive card */}
+        <div className="flashcard-perspective relative z-10 h-[296px] w-full sm:h-[312px]">
           <button
             type="button"
-            onClick={handleShuffle}
-            className="flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
+            onClick={() => setIsFlipped((prev) => !prev)}
+            aria-pressed={isFlipped}
+            aria-label={
+              isFlipped
+                ? `Flashcard ${currentIndex + 1} answer: ${activeCard.answer}. Click to show question.`
+                : `Flashcard ${currentIndex + 1} question: ${activeCard.question}. Click to reveal answer.`
+            }
+            className="h-full w-full rounded-3xl text-left focus-visible:outline-offset-4"
           >
-            <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Shuffle</span>
+            <div className={`flashcard-inner ${isFlipped ? 'is-flipped' : ''}`}>
+              {/* Front */}
+              <div className="flashcard-face card-dot-texture flex flex-col justify-between gap-3 rounded-3xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-6 shadow-md sm:p-8">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[var(--accent-text)]">
+                    Question · 0{currentIndex + 1}
+                  </span>
+                  {isKnown && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--success)]">
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                      Known
+                    </span>
+                  )}
+                </div>
+
+                <p className="my-auto py-1 font-display text-lg font-semibold leading-snug text-[var(--ink)] sm:text-[22px]">
+                  {activeCard.question}
+                </p>
+
+                <div className="flex items-end justify-between gap-4 border-t border-[var(--border)] pt-3.5 text-xs text-[var(--ink-muted)]">
+                  <span className="leading-snug">
+                    {activeCard.hint ? `Hint: ${activeCard.hint}` : 'Think through your answer first'}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[var(--ink-secondary)]">
+                    <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Flip
+                  </span>
+                </div>
+              </div>
+
+              {/* Back */}
+              <div className="flashcard-face flashcard-back flex flex-col justify-between gap-3 rounded-3xl border border-[var(--accent)] bg-[var(--accent-soft)] p-6 shadow-lg sm:p-8">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[var(--accent-text)]">
+                    Answer · 0{currentIndex + 1}
+                  </span>
+                  {isKnown && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--success)]">
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                      Known
+                    </span>
+                  )}
+                </div>
+
+                <p className="my-auto py-1 text-[15.5px] font-medium leading-relaxed text-[var(--ink)] sm:text-[17px]">
+                  {activeCard.answer}
+                </p>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--accent)]/25 pt-3.5 text-xs font-semibold text-[var(--accent-text)]">
+                  <span>Click or press Space to flip</span>
+                  <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                </div>
+              </div>
+            </div>
           </button>
         </div>
       </div>
 
-      {/* 3D Flip Card */}
-      <div className="flashcard-perspective h-[288px] w-full sm:h-[304px]">
-        <button
-          type="button"
-          onClick={() => setIsFlipped((prev) => !prev)}
-          aria-pressed={isFlipped}
-          aria-label={
-            isFlipped
-              ? `Flashcard ${currentIndex + 1} answer: ${activeCard.answer}. Click to show question.`
-              : `Flashcard ${currentIndex + 1} question: ${activeCard.question}. Click to reveal answer.`
-          }
-          className="h-full w-full rounded-2xl text-left focus-visible:outline-offset-4"
-        >
-          <div className={`flashcard-inner ${isFlipped ? 'is-flipped' : ''}`}>
-            {/* Front face */}
-            <div className="flashcard-face flex flex-col justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--canvas)] p-6 sm:p-7">
-              <div className="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-                <span className="font-medium text-[var(--accent-text)]">Question</span>
-                {isKnown && (
-                  <span className="inline-flex items-center gap-1 font-medium text-[var(--success)]">
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    Known
-                  </span>
-                )}
-              </div>
-
-              <p className="my-auto py-1 font-display text-lg font-semibold leading-snug text-[var(--ink)] sm:text-xl">
-                {activeCard.question}
-              </p>
-
-              <div className="flex items-end justify-between gap-4 text-xs text-[var(--ink-muted)]">
-                <span className="leading-snug">
-                  {activeCard.hint ? `Hint: ${activeCard.hint}` : 'Think first, then flip'}
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--ink-secondary)]">
-                  <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Flip
-                </span>
-              </div>
-            </div>
-
-            {/* Back face */}
-            <div className="flashcard-face flashcard-back flex flex-col justify-between rounded-2xl border border-[var(--accent)] bg-[var(--accent-soft)] p-6 sm:p-7">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-[var(--accent-text)]">Answer</span>
-                {isKnown && (
-                  <span className="inline-flex items-center gap-1 font-medium text-[var(--success)]">
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    Known
-                  </span>
-                )}
-              </div>
-
-              <p className="my-auto py-3 text-[15px] font-medium leading-relaxed text-[var(--ink)] sm:text-base">
-                {activeCard.answer}
-              </p>
-
-              <div className="flex items-center justify-end gap-1 text-xs font-medium text-[var(--accent-text)]">
-                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Show question</span>
-              </div>
-            </div>
-          </div>
-        </button>
-      </div>
-
-      {/* Navigation & Mastery Controls */}
+      {/* Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => goRelative(-1)}
             aria-label="Previous flashcard"
-            className="flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] px-4 py-2 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-2 text-sm font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:scale-[0.98]"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             <span>Prev</span>
@@ -163,7 +188,7 @@ export default function FlashcardsView({
             type="button"
             onClick={() => goRelative(1)}
             aria-label="Next flashcard"
-            className="flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] px-4 py-2 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-2 text-sm font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:scale-[0.98]"
           >
             <span>Next</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -174,19 +199,19 @@ export default function FlashcardsView({
           type="button"
           onClick={() => onToggleKnown(activeCard.id)}
           aria-pressed={isKnown}
-          className={`flex min-h-[44px] items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors duration-150 ${
+          className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
             isKnown
               ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
-              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
+              : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent-text)]'
           }`}
         >
-          <Check className="h-4 w-4" aria-hidden="true" />
-          <span>{isKnown ? 'Marked Known' : 'Mark Known'}</span>
+          <Check className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+          <span>{isKnown ? 'Mastered' : 'Mark Known'}</span>
         </button>
       </div>
 
-      {/* Card Index Stepper */}
-      <div className="flex items-center gap-2" role="group" aria-label="Jump to flashcard">
+      {/* Card Index Selector */}
+      <div className="grid grid-cols-5 gap-2" role="group" aria-label="Jump to flashcard">
         {deck.map((card, idx) => {
           const active = idx === currentIndex;
           const known = knownIds.includes(card.id);
@@ -200,17 +225,27 @@ export default function FlashcardsView({
               }}
               aria-label={`Go to card ${idx + 1}${known ? ' (known)' : ''}`}
               aria-current={active ? 'true' : undefined}
-              className={`h-2 flex-1 rounded-full transition-colors duration-150 ${
+              className={`h-2 rounded-full transition-all duration-200 ${
                 active
                   ? 'bg-[var(--accent)]'
                   : known
-                  ? 'bg-[var(--success)]/70 hover:bg-[var(--success)]'
+                  ? 'bg-[var(--success)]'
                   : 'bg-[var(--surface-muted)] hover:bg-[var(--border-strong)]'
               }`}
             />
           );
         })}
       </div>
+
+      {allMastered && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-2xl border border-[var(--success-border)] bg-[var(--success-soft)] px-4 py-3.5 text-sm font-semibold text-[var(--success)]"
+        >
+          <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>All 5 flashcards mastered. Test yourself in the Quiz tab next.</span>
+        </div>
+      )}
     </div>
   );
 }

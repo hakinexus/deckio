@@ -1,50 +1,149 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --canvas: #f8f9fc;
-  --surface: #ffffff;
-  --surface-subtle: #f1f3f9;
-  --surface-muted: #e9ecf5;
-  --border: #dfe3ee;
-  --border-strong: #c8cee0;
-  --ink: #11131c;
-  --ink-secondary: #4a5064;
-  --ink-muted: #646b80;
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-soft: #eef0ff;
-  --accent-ink: #ffffff;
-  --accent-text: #4338ca;
-  --success: #047857;
-  --success-soft: #ecfdf5;
-  --success-border: #a7f3d0;
-  --danger: #b91c1c;
-  --danger-soft: #fef2f2;
-  --danger-border: #fecaca;
-}
-
-.dark {
-  --canvas: #0b0d14;
-  --surface: #121520;
-  --surface-subtle: #181c2a;
-  --surface-muted: #202536;
-  --border: #252b3d;
-  --border-strong: #363e56;
-  --ink: #f1f3f9;
-  --ink-secondary: #a9b1c6;
-  --ink-muted: #848ca4;
+/* Default: Obsidian (Midnight Focus) */
+:root,
+[data-theme="obsidian"] {
+  --canvas: #07090f;
+  --canvas-dot: rgba(148, 163, 184, 0.14);
+  --aura-primary: rgba(99, 102, 241, 0.18);
+  --aura-secondary: rgba(139, 92, 246, 0.11);
+  --surface: #0f131f;
+  --surface-elevated: #141928;
+  --surface-subtle: #171d2f;
+  --surface-muted: #202840;
+  --surface-glass: rgba(12, 16, 28, 0.78);
+  --border: #1e2538;
+  --border-strong: #2f3a56;
+  --ink: #eef1f8;
+  --ink-secondary: #b0b8cf;
+  --ink-muted: #828ca8;
   --accent: #6366f1;
-  --accent-hover: #818cf8;
+  --accent-hover: #7577f8;
   --accent-soft: rgba(99, 102, 241, 0.16);
+  --accent-ring: rgba(99, 102, 241, 0.35);
   --accent-ink: #ffffff;
   --accent-text: #a5b4fc;
   --success: #34d399;
   --success-soft: rgba(16, 185, 129, 0.14);
-  --success-border: rgba(52, 211, 153, 0.35);
-  --danger: #f87171;
-  --danger-soft: rgba(239, 68, 68, 0.14);
-  --danger-border: rgba(248, 113, 113, 0.35);
+  --success-border: rgba(52, 211, 153, 0.38);
+  --danger: #fb7185;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+  --danger-border: rgba(251, 113, 133, 0.38);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.14);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 42px -24px rgba(0, 0, 0, 0.75);
+  --shadow-float: 0 12px 36px -10px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  --notebook-line: rgba(148, 163, 184, 0.11);
+  color-scheme: dark;
+}
+
+/* Studio (Crisp Optical Daylight) */
+[data-theme="studio"] {
+  --canvas: #f6f7fb;
+  --canvas-dot: rgba(15, 23, 42, 0.085);
+  --aura-primary: rgba(79, 70, 229, 0.11);
+  --aura-secondary: rgba(124, 58, 237, 0.07);
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #eff1f7;
+  --surface-muted: #e3e7f2;
+  --surface-glass: rgba(255, 255, 255, 0.82);
+  --border: #dfe3ee;
+  --border-strong: #c6cde0;
+  --ink: #0f1320;
+  --ink-secondary: #41485e;
+  --ink-muted: #5c647d;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --accent-ring: rgba(79, 70, 229, 0.25);
+  --accent-ink: #ffffff;
+  --accent-text: #4338ca;
+  --success: #047857;
+  --success-soft: #ecfdf5;
+  --success-border: #6ee7b7;
+  --danger: #be123c;
+  --danger-soft: #fff1f2;
+  --danger-border: #fda4af;
+  --amber: #b45309;
+  --amber-soft: #fef3c7;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 38px -24px rgba(15, 23, 42, 0.16);
+  --shadow-float: 0 14px 36px -12px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --notebook-line: rgba(79, 70, 229, 0.11);
+  color-scheme: light;
+}
+
+/* Warm Paper (Archival Library Desk) */
+[data-theme="paper"] {
+  --canvas: #f5f0e6;
+  --canvas-dot: rgba(68, 52, 34, 0.09);
+  --aura-primary: rgba(180, 83, 9, 0.1);
+  --aura-secondary: rgba(21, 94, 71, 0.07);
+  --surface: #fcf9f3;
+  --surface-elevated: #fffdf9;
+  --surface-subtle: #eee7d8;
+  --surface-muted: #e3d9c6;
+  --surface-glass: rgba(252, 249, 243, 0.84);
+  --border: #dcd2be;
+  --border-strong: #c4b69b;
+  --ink: #1d1812;
+  --ink-secondary: #4a4035;
+  --ink-muted: #685c4d;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-soft: #f9ebd7;
+  --accent-ring: rgba(180, 83, 9, 0.25);
+  --accent-ink: #ffffff;
+  --accent-text: #92400e;
+  --success: #166534;
+  --success-soft: #eaf5ed;
+  --success-border: #86efac;
+  --danger: #9f1239;
+  --danger-soft: #fef1f3;
+  --danger-border: #fda4af;
+  --amber: #a16207;
+  --amber-soft: #fef3c7;
+  --shadow-card: 0 1px 2px rgba(45, 33, 18, 0.05), 0 18px 36px -24px rgba(45, 33, 18, 0.18);
+  --shadow-float: 0 14px 36px -12px rgba(45, 33, 18, 0.16), 0 1px 2px rgba(45, 33, 18, 0.05);
+  --notebook-line: rgba(146, 64, 14, 0.11);
+  color-scheme: light;
+}
+
+/* Matcha (Calm Botanical Dark) */
+[data-theme="forest"] {
+  --canvas: #08110e;
+  --canvas-dot: rgba(167, 243, 208, 0.1);
+  --aura-primary: rgba(16, 185, 129, 0.16);
+  --aura-secondary: rgba(45, 212, 191, 0.09);
+  --surface: #0f1c17;
+  --surface-elevated: #14241e;
+  --surface-subtle: #162821;
+  --surface-muted: #1f372e;
+  --surface-glass: rgba(10, 21, 17, 0.8);
+  --border: #1e332a;
+  --border-strong: #2d4b3e;
+  --ink: #ecf4ef;
+  --ink-secondary: #a8bfb2;
+  --ink-muted: #7f998b;
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-soft: rgba(16, 185, 129, 0.16);
+  --accent-ring: rgba(16, 185, 129, 0.34);
+  --accent-ink: #05130d;
+  --accent-text: #6ee7b7;
+  --success: #34d399;
+  --success-soft: rgba(16, 185, 129, 0.15);
+  --success-border: rgba(52, 211, 153, 0.4);
+  --danger: #fb7185;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+  --danger-border: rgba(251, 113, 133, 0.38);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.14);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 42px -24px rgba(0, 0, 0, 0.78);
+  --shadow-float: 0 12px 36px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  --notebook-line: rgba(110, 231, 183, 0.11);
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -66,6 +165,49 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+/* Subtle dot-grid atmospheric stage */
+.studio-backdrop {
+  background-image:
+    radial-gradient(62% 48% at 14% 0%, var(--aura-primary) 0%, transparent 72%),
+    radial-gradient(50% 42% at 88% 8%, var(--aura-secondary) 0%, transparent 70%),
+    radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+  background-position: 0 0, 0 0, 12px 12px;
+}
+
+.studio-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.studio-float {
+  background-color: var(--surface-glass);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Subtle dot texture on flashcard faces */
+.card-dot-texture {
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Optional ruled notebook editor style */
+.notebook-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 26px,
+    var(--notebook-line) 27px
+  );
+  background-attachment: local;
+  line-height: 27px;
 }
 
 .font-display {
@@ -79,7 +221,7 @@ body {
 
 /* 3D Flip Card Mechanics */
 .flashcard-perspective {
-  perspective: 1200px;
+  perspective: 1400px;
 }
 
 .flashcard-inner {
@@ -87,7 +229,7 @@ body {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .flashcard-inner.is-flipped {
@@ -105,7 +247,7 @@ body {
   transform: rotateY(180deg);
 }
 
-/* Shimmer Skeleton */
+/* Subtle shimmer skeleton */
 @keyframes study-shimmer {
   0% {
     background-position: -200% 0;
@@ -123,7 +265,14 @@ body {
     var(--surface-subtle) 75%
   );
   background-size: 200% 100%;
-  animation: study-shimmer 1.6s ease-in-out infinite;
+  animation: study-shimmer 1.5s ease-in-out infinite;
+}
+
+/* View Transition API smooth cross-fade for theme switching */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -133,12 +282,15 @@ body {
   .study-skeleton {
     animation: none;
   }
+  body {
+    transition: none;
+  }
   html {
     scroll-behavior: auto;
   }
 }
 
-/* Focus ring consistency */
+/* Accessible focus outline */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

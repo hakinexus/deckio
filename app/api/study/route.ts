@@ -2,10 +2,12 @@ import { GoogleGenAI } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   MAX_NOTES_LENGTH,
+  normalizeStudyMode,
   parseAndValidateStudyKit,
   validateTextNotes,
   validateUploadedImage,
 } from '@/lib/study-utils';
+import type { StudyMode } from '@/lib/study-types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -125,6 +127,20 @@ const SYSTEM_INSTRUCTION = [
   '- Output valid JSON matching the requested schema only.',
 ].join('\n');
 
+function buildSystemInstruction(mode: StudyMode): string {
+  const modeGuidance =
+    mode === 'exam'
+      ? 'Mode: Exam Prep. Focus sharply on high-yield exam traps, distinctions, formulas, cause-and-effect chains, and challenging distractor options in the quiz.'
+      : mode === 'simple'
+      ? 'Mode: Simple (Explain Like I’m New). Use plain, crystal-clear everyday analogies, short sentences, zero unnecessary jargon, and gentle confidence-building hints.'
+      : 'Mode: Balanced. Blend clear conceptual explanations with testable facts and practical active recall.';
+
+  return [
+    SYSTEM_INSTRUCTION,
+    modeGuidance,
+  ].join('\n');
+}
+
 function extractErrorDetails(err: unknown): { status: number; message: string } {
   const errObj = err as { status?: number; code?: number; message?: string };
   const rawMessage = typeof errObj?.message === 'string' ? errObj.message : 'Unexpected server error.';
@@ -189,7 +205,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Request body must be a JSON object.' }, { status: 400 });
   }
 
-  const { notes, image } = body as { notes?: unknown; image?: unknown };
+  const { notes, image, studyMode: rawStudyMode } = body as {
+    notes?: unknown;
+    image?: unknown;
+    studyMode?: unknown;
+  };
+  const studyMode = normalizeStudyMode(rawStudyMode);
   const hasNotes = typeof notes === 'string' && notes.trim().length > 0;
   const hasImage = image !== undefined && image !== null;
 
@@ -260,7 +281,7 @@ export async function POST(req: NextRequest) {
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
         input: inputBlocks,
-        system_instruction: SYSTEM_INSTRUCTION,
+        system_instruction: buildSystemInstruction(studyMode),
         generation_config: {
           thinking_level: 'low',
         },

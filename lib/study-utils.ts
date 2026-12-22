@@ -1,7 +1,9 @@
 import type {
   Flashcard,
   QuizQuestion,
+  SavedStudySession,
   StudyKit,
+  StudyMode,
   StudyPlanStep,
   UploadedImagePayload,
 } from './study-types';
@@ -9,11 +11,41 @@ import type {
 export const MAX_NOTES_LENGTH = 20000;
 export const MIN_NOTES_LENGTH = 20;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded limit
+export const MAX_SAVED_SESSIONS = 8;
 export const ALLOWED_IMAGE_MIME_TYPES = new Set<string>([
   'image/png',
   'image/jpeg',
   'image/webp',
 ]);
+
+export function normalizeStudyMode(value: unknown): StudyMode {
+  if (value === 'exam' || value === 'simple' || value === 'balanced') {
+    return value;
+  }
+  return 'balanced';
+}
+
+export function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function estimateReadMinutes(text: string): number {
+  const words = countWords(text);
+  if (words === 0) return 0;
+  return Math.max(1, Math.round(words / 200));
+}
+
+export function upsertSavedSession(
+  sessions: SavedStudySession[],
+  incoming: SavedStudySession,
+  limit: number = MAX_SAVED_SESSIONS
+): SavedStudySession[] {
+  const filtered = sessions.filter((s) => s.id !== incoming.id);
+  return [incoming, ...filtered].slice(0, Math.max(1, limit));
+}
 
 export function countWords(text: string): number {
   const trimmed = text.trim();

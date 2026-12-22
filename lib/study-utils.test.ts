@@ -4,10 +4,14 @@ import {
   calculateQuizScore,
   countWords,
   estimateBase64Bytes,
+  estimateReadMinutes,
+  formatCountdown,
   formatStudyKitAsMarkdown,
+  normalizeStudyMode,
   parseAndValidateStudyKit,
   shuffleItems,
   stepIndex,
+  upsertSavedSession,
   validateTextNotes,
   validateUploadedImage,
 } from './study-utils';
@@ -174,4 +178,43 @@ test('formatStudyKitAsMarkdown exports all four sections cleanly', () => {
   assert.match(md, /## Flashcards/);
   assert.match(md, /## Quiz/);
   assert.match(md, /## 3-Step Study Plan/);
+});
+
+test('normalizeStudyMode falls back safely to balanced for unknown values', () => {
+  assert.equal(normalizeStudyMode('exam'), 'exam');
+  assert.equal(normalizeStudyMode('simple'), 'simple');
+  assert.equal(normalizeStudyMode('balanced'), 'balanced');
+  assert.equal(normalizeStudyMode('unknown'), 'balanced');
+  assert.equal(normalizeStudyMode(undefined), 'balanced');
+});
+
+test('formatCountdown formats mm:ss with zero padding and safe floor', () => {
+  assert.equal(formatCountdown(0), '00:00');
+  assert.equal(formatCountdown(-12), '00:00');
+  assert.equal(formatCountdown(65), '01:05');
+  assert.equal(formatCountdown(600), '10:00');
+});
+
+test('estimateReadMinutes calculates reading time accurately', () => {
+  assert.equal(estimateReadMinutes(''), 0);
+  assert.equal(estimateReadMinutes('one two three'), 1);
+  assert.equal(estimateReadMinutes(new Array(400).fill('word').join(' ')), 2);
+});
+
+test('upsertSavedSession deduplicates by id, prepends newest, and respects limit', () => {
+  const kit = parseAndValidateStudyKit(VALID_SAMPLE_KIT);
+  const s1 = { id: 'a', createdAt: 1, studyMode: 'balanced' as const, kit };
+  const s2 = { id: 'b', createdAt: 2, studyMode: 'exam' as const, kit };
+  const s3 = { id: 'c', createdAt: 3, studyMode: 'simple' as const, kit };
+  const s1Updated = { id: 'a', createdAt: 4, studyMode: 'exam' as const, kit };
+
+  let list = upsertSavedSession([], s1, 2);
+  list = upsertSavedSession(list, s2, 2);
+  assert.deepEqual(list.map((s) => s.id), ['b', 'a']);
+
+  list = upsertSavedSession(list, s3, 2);
+  assert.deepEqual(list.map((s) => s.id), ['c', 'b']);
+
+  list = upsertSavedSession(list, s1Updated, 2);
+  assert.deepEqual(list.map((s) => s.id), ['a', 'c']);
 });

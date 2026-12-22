@@ -1,8 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   AlertCircle,
+  AlignLeft,
   ArrowRight,
   FileText,
   ImagePlus,
@@ -17,6 +19,7 @@ import {
   MAX_IMAGE_BYTES,
   MAX_NOTES_LENGTH,
   countWords,
+  estimateReadMinutes,
 } from '@/lib/study-utils';
 
 interface InputPanelProps {
@@ -35,6 +38,7 @@ interface InputPanelProps {
   isLoading: boolean;
   validationError: string | null;
   onValidationError: (msg: string | null) => void;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
 
 export default function InputPanel({
@@ -53,12 +57,15 @@ export default function InputPanel({
   isLoading,
   validationError,
   onValidationError,
+  textareaRef,
 }: InputPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [ruledLines, setRuledLines] = useState(false);
 
   const wordCount = countWords(notes);
   const charCount = notes.length;
+  const readMins = estimateReadMinutes(notes);
 
   function processImageFile(file: File) {
     if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
@@ -101,9 +108,7 @@ export default function InputPanel({
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) {
-      processImageFile(file);
-    }
+    if (file) processImageFile(file);
     event.target.value = '';
   }
 
@@ -111,9 +116,7 @@ export default function InputPanel({
     event.preventDefault();
     setIsDragging(false);
     const file = event.dataTransfer.files?.[0];
-    if (file) {
-      processImageFile(file);
-    }
+    if (file) processImageFile(file);
   }
 
   function handlePaste(event: React.ClipboardEvent<HTMLDivElement>) {
@@ -140,24 +143,18 @@ export default function InputPanel({
     }
   }
 
-  function handleQuickSampleClick() {
-    const nextSample =
-      selectedSampleId === 'biology' ? SAMPLE_NOTES[1] : SAMPLE_NOTES[0];
-    onLoadSample(nextSample);
-  }
-
   return (
     <section
       aria-label="Study material input"
       onPaste={handlePaste}
-      className="flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6"
+      className="studio-card flex flex-col rounded-3xl p-4 sm:p-5"
     >
-      {/* Mode Switcher */}
+      {/* Segmented Mode Bar */}
       <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3.5">
         <div
           role="tablist"
           aria-label="Input method"
-          className="inline-flex shrink-0 rounded-lg bg-[var(--surface-subtle)] p-1"
+          className="inline-flex shrink-0 rounded-xl bg-[var(--surface-subtle)] p-1"
         >
           <button
             type="button"
@@ -168,15 +165,24 @@ export default function InputPanel({
               onModeChange('text');
               onValidationError(null);
             }}
-            className={`flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 sm:px-3 ${
+            className={`relative flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 sm:px-3.5 ${
               mode === 'text'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                ? 'text-[var(--ink)]'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
             }`}
           >
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Paste Notes</span>
+            {mode === 'text' && (
+              <motion.span
+                layoutId="input-mode-thumb"
+                transition={{ type: 'spring', stiffness: 480, damping: 38 }}
+                className="absolute inset-0 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] shadow-xs"
+                aria-hidden="true"
+              />
+            )}
+            <FileText className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+            <span className="relative z-10">Paste Notes</span>
           </button>
+
           <button
             type="button"
             role="tab"
@@ -186,14 +192,22 @@ export default function InputPanel({
               onModeChange('image');
               onValidationError(null);
             }}
-            className={`flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 sm:px-3 ${
+            className={`relative flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 sm:px-3.5 ${
               mode === 'image'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                ? 'text-[var(--ink)]'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
             }`}
           >
-            <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Upload Photo</span>
+            {mode === 'image' && (
+              <motion.span
+                layoutId="input-mode-thumb"
+                transition={{ type: 'spring', stiffness: 480, damping: 38 }}
+                className="absolute inset-0 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] shadow-xs"
+                aria-hidden="true"
+              />
+            )}
+            <ImagePlus className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+            <span className="relative z-10">Upload Photo</span>
           </button>
         </div>
 
@@ -203,7 +217,7 @@ export default function InputPanel({
             onClick={onClearAll}
             disabled={isLoading}
             aria-label="Clear notes"
-            className="flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] disabled:opacity-50"
+            className="flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--danger)] disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Clear</span>
@@ -211,23 +225,41 @@ export default function InputPanel({
         )}
       </div>
 
-      {/* Input Area */}
-      <div className="mt-4 flex flex-1 flex-col gap-3.5">
+      {/* Main Editor / Scanner */}
+      <div className="mt-4 flex flex-col gap-3.5">
         {mode === 'text' ? (
-          <div className="flex flex-1 flex-col gap-2">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="class-notes-input"
-                className="text-sm font-medium text-[var(--ink)]"
+                className="text-xs font-semibold text-[var(--ink-secondary)]"
               >
                 Your class notes
               </label>
-              <span className="font-mono-nums text-xs text-[var(--ink-muted)]">
-                {wordCount} words · {charCount.toLocaleString()}/{MAX_NOTES_LENGTH.toLocaleString()}
-              </span>
+
+              <div className="flex items-center gap-2.5">
+                <span className="font-mono-nums text-[11px] text-[var(--ink-muted)]">
+                  {wordCount} words{readMins > 0 ? ` · ~${readMins}m read` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRuledLines((prev) => !prev)}
+                  aria-pressed={ruledLines}
+                  title="Toggle notebook ruled lines"
+                  className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                    ruledLines
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <AlignLeft className="h-3 w-3" aria-hidden="true" />
+                  <span className="hidden sm:inline">Lines</span>
+                </button>
+              </div>
             </div>
 
             <textarea
+              ref={textareaRef}
               id="class-notes-input"
               value={notes}
               onChange={(event) => {
@@ -235,19 +267,28 @@ export default function InputPanel({
                 if (validationError) onValidationError(null);
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Paste messy lecture notes, bullet fragments, formulas, or reading summaries here..."
+              placeholder="Paste messy lecture notes, bullet fragments, formulas, or textbook excerpts..."
               maxLength={MAX_NOTES_LENGTH}
               rows={9}
-              className="min-h-[200px] w-full flex-1 resize-y rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-3 text-[15px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-muted)] transition-colors duration-150 focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:outline-none sm:min-h-[240px]"
+              className={`min-h-[210px] w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] transition-colors duration-150 focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-ring)] focus:outline-none sm:min-h-[246px] ${
+                ruledLines ? 'notebook-lines' : 'leading-relaxed'
+              }`}
             />
+
+            <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
+              <span>Tip: Paste an image with Ctrl+V anytime</span>
+              <span className="font-mono-nums">
+                {charCount.toLocaleString()}/{MAX_NOTES_LENGTH.toLocaleString()}
+              </span>
+            </div>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col gap-4">
+          <div className="flex flex-col gap-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[var(--ink)]">
-                Photo of notes or textbook page
+              <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                Snap or upload page
               </span>
-              <span className="text-xs text-[var(--ink-muted)]">
+              <span className="text-[11px] text-[var(--ink-muted)]">
                 PNG, JPG, WebP · Max 4 MB
               </span>
             </div>
@@ -269,34 +310,40 @@ export default function InputPanel({
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
-                className={`flex min-h-[188px] flex-col items-center justify-center rounded-xl border border-dashed px-5 py-8 text-center transition-colors duration-150 ${
+                className={`relative flex min-h-[208px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed px-5 py-8 text-center transition-colors duration-150 ${
                   isDragging
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                     : 'border-[var(--border-strong)] bg-[var(--canvas)]'
                 }`}
               >
+                {/* Scanner viewfinder corners */}
+                <span className="pointer-events-none absolute left-3 top-3 h-4 w-4 rounded-tl-md border-l-2 border-t-2 border-[var(--accent)]/60" aria-hidden="true" />
+                <span className="pointer-events-none absolute right-3 top-3 h-4 w-4 rounded-tr-md border-r-2 border-t-2 border-[var(--accent)]/60" aria-hidden="true" />
+                <span className="pointer-events-none absolute bottom-3 left-3 h-4 w-4 rounded-bl-md border-b-2 border-l-2 border-[var(--accent)]/60" aria-hidden="true" />
+                <span className="pointer-events-none absolute bottom-3 right-3 h-4 w-4 rounded-br-md border-b-2 border-r-2 border-[var(--accent)]/60" aria-hidden="true" />
+
                 <div
-                  className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface-subtle)] text-[var(--accent-text)]"
+                  className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--accent-text)]"
                   aria-hidden="true"
                 >
                   <Upload className="h-5 w-5" strokeWidth={2} />
                 </div>
-                <p className="text-sm font-medium text-[var(--ink)]">
+                <p className="font-display text-sm font-semibold text-[var(--ink)]">
                   Drop a photo here, or paste from clipboard
                 </p>
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                  Clear lighting works best for handwritten notebooks and textbook pages.
+                <p className="mt-1 max-w-xs text-xs text-[var(--ink-muted)]">
+                  Handwritten notebooks, whiteboards, and textbook pages all work cleanly.
                 </p>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-4 min-h-[40px] rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-subtle)]"
+                  className="mt-4 min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
                 >
                   Choose Image File
                 </button>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--canvas)]">
+              <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--canvas)]">
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--surface-subtle)]">
                   {/* Data URL preview from validated local FileReader */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -310,11 +357,11 @@ export default function InputPanel({
                   <span className="truncate text-xs font-medium text-[var(--ink-secondary)]">
                     {image?.fileName || 'Uploaded page'}
                   </span>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+                      className="text-[var(--accent-text)] hover:underline"
                     >
                       Replace
                     </button>
@@ -322,7 +369,7 @@ export default function InputPanel({
                     <button
                       type="button"
                       onClick={onImageClear}
-                      className="text-xs font-medium text-[var(--danger)] hover:underline"
+                      className="text-[var(--danger)] hover:underline"
                     >
                       Remove
                     </button>
@@ -336,7 +383,7 @@ export default function InputPanel({
                 htmlFor="photo-context-input"
                 className="text-xs font-medium text-[var(--ink-secondary)]"
               >
-                Optional focus note (e.g., &ldquo;Focus on the light-dependent reactions&rdquo;)
+                Optional focus note
               </label>
               <input
                 id="photo-context-input"
@@ -346,52 +393,67 @@ export default function InputPanel({
                   onNotesChange(event.target.value);
                   if (validationError) onValidationError(null);
                 }}
-                placeholder="Add a quick note for Gemini (optional)"
-                className="min-h-[42px] w-full rounded-lg border border-[var(--border)] bg-[var(--canvas)] px-3.5 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] transition-colors focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:outline-none"
+                placeholder="e.g., Focus on the equations and graph labels"
+                className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3.5 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] transition-colors focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-ring)] focus:outline-none"
               />
             </div>
           </div>
         )}
 
-        {/* Quick Sample Notes Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Quick Sample Note Cards */}
+        <div className="border-t border-[var(--border)] pt-3.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+              Try Sample Notes
+            </span>
             <button
               type="button"
-              onClick={handleQuickSampleClick}
+              onClick={() => {
+                const idx = SAMPLE_NOTES.findIndex((s) => s.id === selectedSampleId);
+                onLoadSample(SAMPLE_NOTES[(idx + 1) % SAMPLE_NOTES.length]);
+              }}
               disabled={isLoading}
-              className="min-h-[40px] shrink-0 whitespace-nowrap rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-50"
+              className="text-[11px] font-semibold text-[var(--accent-text)] underline-offset-4 hover:underline disabled:opacity-50"
             >
-              Try Sample Notes
+              Load random sample
             </button>
-
-            <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
-              {SAMPLE_NOTES.map((sample, idx) => (
-                <span key={sample.id} className="inline-flex items-center gap-1.5">
-                  {idx > 0 && <span aria-hidden="true">/</span>}
-                  <button
-                    type="button"
-                    onClick={() => onLoadSample(sample)}
-                    disabled={isLoading}
-                    className={`underline-offset-4 transition-colors hover:text-[var(--ink)] hover:underline disabled:opacity-50 ${
-                      selectedSampleId === sample.id && mode === 'text'
-                        ? 'font-semibold text-[var(--accent-text)]'
-                        : 'text-[var(--ink-muted)]'
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {SAMPLE_NOTES.map((sample) => {
+              const active = selectedSampleId === sample.id && mode === 'text';
+              return (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => onLoadSample(sample)}
+                  disabled={isLoading}
+                  className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-2.5 py-2 text-left transition-all duration-150 disabled:opacity-50 ${
+                    active
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                      : 'border-[var(--border)] bg-[var(--canvas)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
+                  }`}
+                >
+                  <span
+                    className={`w-full truncate text-xs font-semibold ${
+                      active ? 'text-[var(--accent-text)]' : 'text-[var(--ink)]'
                     }`}
                   >
                     {sample.label}
-                  </button>
-                </span>
-              ))}
-            </div>
+                  </span>
+                  <span className="mt-0.5 w-full truncate text-[10px] text-[var(--ink-muted)]">
+                    {sample.shortDesc}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Inline Validation Message */}
+        {/* Inline Validation */}
         {validationError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 py-3 text-sm text-[var(--danger)]"
+            className="flex items-start gap-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 py-3 text-xs font-medium text-[var(--danger)] sm:text-sm"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{validationError}</span>
@@ -403,7 +465,7 @@ export default function InputPanel({
           type="button"
           onClick={onGenerate}
           disabled={isLoading}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-75"
+          className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-ink)] shadow-sm transition-all duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-80"
         >
           {isLoading ? (
             <>
@@ -419,8 +481,15 @@ export default function InputPanel({
         </button>
 
         {mode === 'text' && (
-          <p className="text-center text-xs text-[var(--ink-muted)]">
-            Tip: Press <kbd className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[11px]">Ctrl</kbd> + <kbd className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[11px]">Enter</kbd> to generate faster.
+          <p className="text-center text-[11px] text-[var(--ink-muted)]">
+            Shortcut:{' '}
+            <kbd className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px]">
+              Ctrl
+            </kbd>{' '}
+            +{' '}
+            <kbd className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px]">
+              Enter
+            </kbd>
           </p>
         )}
       </div>

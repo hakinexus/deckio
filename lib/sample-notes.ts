@@ -1,6 +1,7 @@
 export interface SampleNoteSet {
-  id: 'biology' | 'history';
+  id: 'biology' | 'history' | 'physics';
   label: string;
+  shortDesc: string;
   subject: string;
   title: string;
   notes: string;
@@ -10,6 +11,7 @@ export const SAMPLE_NOTES: SampleNoteSet[] = [
   {
     id: 'biology',
     label: 'AP Biology',
+    shortDesc: 'Cellular respiration',
     subject: 'Biology',
     title: 'Cellular Respiration (Messy Class Notes)',
     notes: `cell resp ch 7 - mr. patel lecture 10/14
@@ -42,6 +44,7 @@ EXAM TIP: contrast substrate-level vs oxidative phosphorylation!`,
   {
     id: 'history',
     label: 'World History',
+    shortDesc: 'Causes of WWI',
     subject: 'History',
     title: 'Causes of World War I (M.A.I.N.)',
     notes: `WWI origins review sheet - quiz friday!!
@@ -71,5 +74,38 @@ July Crisis dominoes:
 - Russia mobilized to protect Serbia -> Germany declared war on Russia & France -> invaded neutral Belgium -> Britain declared war on Germany (Aug 4, 1914)
 
 key distinction for essay: distinguish underlying structural tensions (MAIN) from the immediate trigger (Sarajevo assassination).`,
+  },
+  {
+    id: 'physics',
+    label: 'AP Physics',
+    shortDesc: 'Newton’s Laws',
+    subject: 'Physics',
+    title: 'Newton’s Laws & Forces',
+    notes: `forces unit 2 - free body diagrams (FBDs)!!
+Newton's 1st Law (Inertia): object stays at rest or constant velocity unless net external force != 0.
+- inertia depends on MASS only (not speed!)
+- equilibrium = F_net = 0 (can still be moving at constant v!)
+
+Newton's 2nd Law: F_net = m * a (vector equation! do x and y separately!)
+- SI unit: Newton (1 N = 1 kg * m/s^2)
+- acceleration always points in SAME direction as net force
+- heavier mass -> smaller acceleration for same force
+
+Newton's 3rd Law: action-reaction pairs
+- F_AonB = -F_BonA (equal magnitude, opposite direction)
+- KEY TRAP: action-reaction pairs NEVER act on the same object, so they don't cancel in an FBD!!
+- example: Earth pulls you down (gravity), you pull Earth up. (normal force + gravity on a book are NOT a 3rd-law pair!)
+
+Common forces:
+- Weight: F_g = m * g (g ~ 9.8 m/s^2 downward)
+- Normal force (F_N): perpendicular to surface, prevents sinking
+- Tension (F_T): along rope/string, pulls away from object
+- Kinetic friction: f_k = mu_k * F_N (opposes sliding)
+- Static friction: f_s <= mu_s * F_N (prevents sliding, adjusts up to max!)
+  note: usually mu_s > mu_k (harder to start pushing than keep pushing!)
+
+Inclined plane tip: tilt axes so x is parallel to ramp!
+- F_g,parallel = mg sin(theta)
+- F_g,perpendicular = mg cos(theta) = F_N (when no vertical push)`,
   },
 ];

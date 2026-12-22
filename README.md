@@ -6,16 +6,17 @@ No login, no database, and zero setup beyond a single API key.
 
 ## What It Generates
 
-1. **Concise Summary** — 3 to 5 high-signal bullet-point takeaways plus a key terms glossary.
-2. **5 Flip-Card Flashcards** — Click (or press `Space`) to flip between question and answer, navigate with `Prev` / `Next` or arrow keys, shuffle the deck, and mark cards you know.
-3. **5-Question Multiple-Choice Quiz** — Instant right/wrong feedback with clear explanations, live progress bar, final score review screen, and one-click retake.
-4. **3-Step Study Plan** — A quick, timed checklist tailored to the trickiest concepts in your notes, with interactive completion tracking.
+1. **Cornell Summary Sheet** — 3 to 5 concise takeaways you can star/pin for review, plus a searchable key terms glossary.
+2. **Stacked 3D Flip Flashcards** — Physical deck feel with flip animation (`Click` or `Space`), `Prev` / `Next` or arrow keys, shuffle, mastery bar, and known-card tracking.
+3. **Scored 5-Question Quiz** — 5-segment live progress tracker, keyboard shortcuts (`1`–`4`, `Enter`), instant right/wrong feedback with explanations, and an animated circular mastery ring review screen.
+4. **3-Step Focus Plan** — Connected vertical timeline with built-in countdown Focus Timers (`Start` / `Pause` / `Reset`) for every step.
 
-Bonus features:
+Highlights:
+- **4 Studio Themes**: Switch seamlessly between **Obsidian**, **Studio**, **Warm Paper**, and **Matcha** with smooth View Transition morphing.
+- **Study Depth Modes**: Toggle between **Balanced**, **Exam Prep**, and **Simple** to tune Gemini's depth and quiz difficulty.
 - **Photo & Clipboard Upload**: Drop, browse, or paste (`Ctrl/Cmd+V`) a photo of handwritten notes or textbook pages (PNG, JPG, WebP up to 4 MB).
-- **One-Click Sample Notes**: Switch between AP Biology (*Cellular Respiration*) and World History (*Causes of World War I*) to test instantly.
-- **Light & Dark Mode**: Persistent theme toggle tuned for readable contrast in both modes.
-- **Markdown Export**: Copy your summary or download the full study kit as a `.md` file.
+- **3 One-Click Sample Subjects**: Test instantly with **AP Biology**, **World History**, or **AP Physics** notes.
+- **Saved Kits & Markdown Export**: Recent study kits stay saved in your browser (`localStorage`), and any kit downloads cleanly as `.md`.
 
 ## Tech Stack
 

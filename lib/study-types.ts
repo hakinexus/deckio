@@ -21,6 +21,8 @@ export interface StudyPlanStep {
   focusGoal: string;
 }
 
+export type StudyMode = 'balanced' | 'exam' | 'simple';
+
 export interface StudyKit {
   title: string;
   subject: string;
@@ -29,6 +31,13 @@ export interface StudyKit {
   flashcards: Flashcard[];
   quiz: QuizQuestion[];
   studyPlan: StudyPlanStep[];
+}
+
+export interface SavedStudySession {
+  id: string;
+  createdAt: number;
+  studyMode: StudyMode;
+  kit: StudyKit;
 }
 
 export type StudyTab = 'summary' | 'flashcards' | 'quiz' | 'plan';
@@ -44,4 +53,5 @@ export interface UploadedImagePayload {
 export interface StudyApiRequest {
   notes?: string;
   image?: UploadedImagePayload;
+  studyMode?: StudyMode;
 }

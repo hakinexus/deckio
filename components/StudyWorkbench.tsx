@@ -8,11 +8,14 @@ import {
   Check,
   Download,
   HelpCircle,
+  History,
   Layers,
   ListChecks,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import Header from '@/components/Header';
+import HeroSection from '@/components/HeroSection';
 import InputPanel from '@/components/InputPanel';
 import ResultsSkeleton from '@/components/ResultsSkeleton';
 import SummaryView from '@/components/SummaryView';
@@ -20,58 +23,41 @@ import FlashcardsView from '@/components/FlashcardsView';
 import QuizView from '@/components/QuizView';
 import StudyPlanView from '@/components/StudyPlanView';
 import { SAMPLE_NOTES, type SampleNoteSet } from '@/lib/sample-notes';
+import {
+  DEFAULT_THEME,
+  type ThemeId,
+  getThemeMeta,
+} from '@/lib/themes';
 import type {
   InputMode,
+  SavedStudySession,
   StudyKit,
+  StudyMode,
   StudyTab,
   UploadedImagePayload,
 } from '@/lib/study-types';
 import {
+  calculateQuizScore,
   formatStudyKitAsMarkdown,
+  upsertSavedSession,
   validateTextNotes,
 } from '@/lib/study-utils';
 
-const TABS: Array<{ id: StudyTab; label: string; icon: typeof BookMarked }> = [
-  { id: 'summary', label: 'Summary', icon: BookMarked },
-  { id: 'flashcards', label: 'Flashcards', icon: Layers },
-  { id: 'quiz', label: 'Quiz', icon: HelpCircle },
-  { id: 'plan', label: 'Study Plan', icon: ListChecks },
-];
+const THEME_STORAGE_KEY = 'studysnap-theme-v2';
+const HISTORY_STORAGE_KEY = 'studysnap-history-v1';
 
-const EMPTY_PREVIEW_ITEMS = [
-  {
-    num: '01',
-    title: 'Concise Summary',
-    desc: '3 to 5 high-signal bullet takeaways plus key terms extracted straight from your notes.',
-  },
-  {
-    num: '02',
-    title: '5 Flip Flashcards',
-    desc: 'Active-recall cards with flip animation, hints, shuffling, and known-card tracking.',
-  },
-  {
-    num: '03',
-    title: '5-Question Quiz',
-    desc: 'Multiple-choice questions with instant feedback, clear explanations, and a final score.',
-  },
-  {
-    num: '04',
-    title: '3-Step Study Plan',
-    desc: 'A bite-sized, timed checklist focused on the trickiest ideas in your material.',
-  },
-];
-
-const THEME_STORAGE_KEY = 'studysnap-theme';
 const themeListeners = new Set<() => void>();
 
-function readClientTheme(): 'light' | 'dark' {
-  if (typeof window === 'undefined') return 'light';
+function readClientTheme(): ThemeId {
+  if (typeof window === 'undefined') return DEFAULT_THEME;
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    if (saved === 'obsidian' || saved === 'studio' || saved === 'paper' || saved === 'forest') {
+      return saved;
+    }
+    return DEFAULT_THEME;
   } catch {
-    return 'light';
+    return DEFAULT_THEME;
   }
 }
 
@@ -87,13 +73,98 @@ function subscribeTheme(callback: () => void) {
   };
 }
 
+function applyThemeToDom(themeId: ThemeId) {
+  const meta = getThemeMeta(themeId);
+  document.documentElement.setAttribute('data-theme', meta.id);
+  document.documentElement.classList.toggle('dark', meta.isDark);
+}
+
+const historyListeners = new Set<() => void>();
+let historyCacheRaw: string | null = null;
+let historyCacheParsed: SavedStudySession[] = [];
+
+function readHistory(): SavedStudySession[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (raw === historyCacheRaw) return historyCacheParsed;
+    historyCacheRaw = raw;
+    if (!raw) {
+      historyCacheParsed = [];
+      return historyCacheParsed;
+    }
+    const parsed = JSON.parse(raw);
+    historyCacheParsed = Array.isArray(parsed) ? parsed : [];
+    return historyCacheParsed;
+  } catch {
+    return [];
+  }
+}
+
+function writeHistory(next: SavedStudySession[]) {
+  try {
+    const raw = JSON.stringify(next);
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, raw);
+    historyCacheRaw = raw;
+    historyCacheParsed = next;
+  } catch {
+    // Ignore storage quota or restricted iframe errors
+  }
+  historyListeners.forEach((listener) => listener());
+}
+
+function subscribeHistory(callback: () => void) {
+  historyListeners.add(callback);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === HISTORY_STORAGE_KEY) callback();
+  };
+  window.addEventListener('storage', handleStorage);
+  return () => {
+    historyListeners.delete(callback);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+
+const TABS: Array<{ id: StudyTab; label: string; icon: typeof BookMarked }> = [
+  { id: 'summary', label: 'Summary', icon: BookMarked },
+  { id: 'flashcards', label: 'Flashcards', icon: Layers },
+  { id: 'quiz', label: 'Quiz', icon: HelpCircle },
+  { id: 'plan', label: 'Study Plan', icon: ListChecks },
+];
+
+const STUDY_MODES: Array<{ id: StudyMode; label: string; title: string }> = [
+  { id: 'balanced', label: 'Balanced', title: 'Blend explanations and active recall' },
+  { id: 'exam', label: 'Exam Prep', title: 'Focus on traps, formulas, and harder quiz distractors' },
+  { id: 'simple', label: 'Simple', title: 'Plain language and everyday analogies' },
+];
+
+const EMPTY_HISTORY: SavedStudySession[] = [];
+
+function buildSavedSession(kit: StudyKit, studyMode: StudyMode): SavedStudySession {
+  const timestamp = Date.now();
+  const slug = kit.title.slice(0, 12).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return {
+    id: `${timestamp}-${slug || 'kit'}`,
+    createdAt: timestamp,
+    studyMode,
+    kit,
+  };
+}
+
 export default function StudyWorkbench() {
-  const theme = useSyncExternalStore<'light' | 'dark'>(
+  const themeId = useSyncExternalStore<ThemeId>(
     subscribeTheme,
     readClientTheme,
-    () => 'light'
+    () => DEFAULT_THEME
   );
+  const savedSessions = useSyncExternalStore<SavedStudySession[]>(
+    subscribeHistory,
+    readHistory,
+    () => EMPTY_HISTORY
+  );
+
   const [mode, setMode] = useState<InputMode>('text');
+  const [studyMode, setStudyMode] = useState<StudyMode>('balanced');
   const [notes, setNotes] = useState('');
   const [image, setImage] = useState<UploadedImagePayload | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
@@ -106,31 +177,70 @@ export default function StudyWorkbench() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  // Interactive per-kit state
   const [knownCardIds, setKnownCardIds] = useState<string[]>([]);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [downloaded, setDownloaded] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
+  const deskRef = useRef<HTMLDivElement>(null);
   const resultsSectionRef = useRef<HTMLElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const historyMenuRef = useRef<HTMLDivElement>(null);
 
-  // Synchronize HTML class with active theme
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-  }, [theme]);
+    applyThemeToDom(themeId);
+  }, [themeId]);
 
-  function handleToggleTheme() {
-    const next: 'light' | 'dark' = theme === 'dark' ? 'light' : 'dark';
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      // Ignore storage write errors
+  useEffect(() => {
+    if (!historyOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (historyMenuRef.current && !historyMenuRef.current.contains(event.target as Node)) {
+        setHistoryOpen(false);
+      }
     }
-    document.documentElement.classList.toggle('dark', next === 'dark');
-    themeListeners.forEach((listener) => listener());
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === 'Escape') setHistoryOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [historyOpen]);
+
+  function handleSelectTheme(nextTheme: ThemeId) {
+    const commit = () => {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+      } catch {
+        // Ignore storage write errors
+      }
+      applyThemeToDom(nextTheme);
+      themeListeners.forEach((listener) => listener());
+    };
+
+    const docWithTransition = document as Document & {
+      startViewTransition?: (cb: () => void) => void;
+    };
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (!reducedMotion && typeof docWithTransition.startViewTransition === 'function') {
+      docWithTransition.startViewTransition(commit);
+    } else {
+      commit();
+    }
   }
 
-  function handleLoadSample(sample: SampleNoteSet) {
+  function scrollToDeskAndFocus() {
+    deskRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => {
+      if (mode === 'text') textareaRef.current?.focus();
+    }, 320);
+  }
+
+  function handleLoadSample(sample: SampleNoteSet, scrollToDesk = false) {
     setMode('text');
     setNotes(sample.notes);
     setSelectedSampleId(sample.id);
@@ -138,6 +248,9 @@ export default function StudyWorkbench() {
     setImagePreviewUrl(null);
     setValidationError(null);
     setApiError(null);
+    if (scrollToDesk) {
+      deskRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 
   function handleClearAll() {
@@ -151,30 +264,24 @@ export default function StudyWorkbench() {
 
   function handleSelectTab(tab: StudyTab) {
     setActiveTab(tab);
-    if (window.innerWidth < 1024 && resultsSectionRef.current) {
-      resultsSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  function handleToggleKnownCard(id: string) {
-    setKnownCardIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  function handleLoadSession(session: SavedStudySession) {
+    setStudyKit(session.kit);
+    setStudyMode(session.studyMode);
+    setKitVersion((prev) => prev + 1);
+    setKnownCardIds([]);
+    setQuizAnswers({});
+    setCompletedSteps([]);
+    setApiError(null);
+    setActiveTab('summary');
+    setHistoryOpen(false);
+    resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  function handleSelectQuizAnswer(questionId: string, optionIndex: number) {
-    setQuizAnswers((prev) => ({
-      ...prev,
-      [questionId]: optionIndex,
-    }));
-  }
-
-  function handleToggleStudyStep(stepNumber: number) {
-    setCompletedSteps((prev) =>
-      prev.includes(stepNumber)
-        ? prev.filter((item) => item !== stepNumber)
-        : [...prev, stepNumber]
-    );
+  function handleDeleteSession(id: string) {
+    writeHistory(savedSessions.filter((s) => s.id !== id));
   }
 
   function handleDownloadMarkdown() {
@@ -222,8 +329,8 @@ export default function StudyWorkbench() {
     try {
       const payload =
         mode === 'image' && image
-          ? { image, notes: notes.trim() || undefined }
-          : { notes: notes.trim() };
+          ? { image, notes: notes.trim() || undefined, studyMode }
+          : { notes: notes.trim(), studyMode };
 
       const response = await fetch('/api/study', {
         method: 'POST',
@@ -249,6 +356,9 @@ export default function StudyWorkbench() {
       setQuizAnswers({});
       setCompletedSteps([]);
       setActiveTab('summary');
+
+      const session = buildSavedSession(data.studyKit, studyMode);
+      writeHistory(upsertSavedSession(savedSessions, session));
     } catch {
       setApiError(
         'Could not reach the StudySnap AI server. Check your connection and try again.'
@@ -258,36 +368,158 @@ export default function StudyWorkbench() {
     }
   }
 
+  const quizScore = studyKit ? calculateQuizScore(studyKit.quiz, quizAnswers) : null;
+
+  function getTabProgress(tabId: StudyTab): string | null {
+    if (!studyKit) return null;
+    if (tabId === 'flashcards') return `${knownCardIds.length}/${studyKit.flashcards.length}`;
+    if (tabId === 'quiz' && quizScore) {
+      return quizScore.answered > 0 ? `${quizScore.correct}/${studyKit.quiz.length}` : null;
+    }
+    if (tabId === 'plan') return `${completedSteps.length}/${studyKit.studyPlan.length}`;
+    return `${studyKit.summary.length}`;
+  }
+
   return (
     <MotionConfig reducedMotion="user">
-      <div id="top" className="flex min-h-screen flex-col bg-[var(--canvas)] text-[var(--ink)]">
+      <div id="top" className="flex min-h-screen flex-col text-[var(--ink)]">
         <Header
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
+          themeId={themeId}
+          onSelectTheme={handleSelectTheme}
         />
 
-        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-12 pt-7 sm:px-6 sm:pt-9 lg:px-8">
-          {/* Compact Editorial Hero */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-            className="mb-6 max-w-3xl sm:mb-8"
-          >
-            <h1 className="text-balance font-display text-[clamp(1.85rem,3.4vw,2.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--ink)]">
-              Turn messy notes into an active study kit.
-            </h1>
-            <p className="mt-2.5 max-w-2xl text-[15px] leading-relaxed text-[var(--ink-secondary)] sm:text-base">
-              Paste class notes or upload a textbook photo to generate a crisp summary, 5 flip flashcards, a scored quiz, and a 3-step study plan.
-            </p>
-          </motion.div>
+        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-16 sm:px-6 lg:px-8">
+          <HeroSection
+            onStartTyping={scrollToDeskAndFocus}
+            onTryBiologySample={() => handleLoadSample(SAMPLE_NOTES[0], true)}
+          />
 
-          {/* Two-Zone Study Desk */}
+          {/* Studio Utility Toolbar */}
+          <div
+            ref={deskRef}
+            className="mb-4 flex scroll-mt-24 flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-6"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-semibold text-[var(--ink-muted)]">
+                Study depth
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Study depth mode"
+                className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1"
+              >
+                {STUDY_MODES.map((item) => {
+                  const selected = studyMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      title={item.title}
+                      onClick={() => setStudyMode(item.id)}
+                      className={`relative min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                        selected
+                          ? 'text-[var(--ink)]'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="study-mode-pill"
+                          transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                          className="absolute inset-0 rounded-lg bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/35"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Session History Popover */}
+            <div ref={historyMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((prev) => !prev)}
+                aria-expanded={historyOpen}
+                aria-haspopup="dialog"
+                className="flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]"
+              >
+                <History className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+                <span>Saved Kits</span>
+                <span className="font-mono-nums text-[var(--accent-text)]">
+                  {savedSessions.length}
+                </span>
+              </button>
+
+              <AnimatePresence>
+                {historyOpen && (
+                  <motion.div
+                    role="dialog"
+                    aria-label="Saved study kits from this browser"
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="studio-float absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] origin-top-right rounded-2xl p-2"
+                  >
+                    <div className="flex items-center justify-between px-2.5 pb-2 pt-1">
+                      <p className="text-xs font-semibold text-[var(--ink)]">
+                        Recent Study Kits
+                      </p>
+                      <span className="text-[11px] text-[var(--ink-muted)]">Stored locally</span>
+                    </div>
+
+                    {savedSessions.length === 0 ? (
+                      <p className="px-2.5 py-6 text-center text-xs text-[var(--ink-muted)]">
+                        Generated study kits appear here automatically so you can revisit them anytime.
+                      </p>
+                    ) : (
+                      <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+                        {savedSessions.map((session) => (
+                          <li
+                            key={session.id}
+                            className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 transition-colors hover:bg-[var(--surface-subtle)]"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleLoadSession(session)}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <p className="truncate text-xs font-semibold text-[var(--ink)]">
+                                {session.kit.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                                {session.kit.subject} · {session.studyMode}
+                              </p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSession(session.id)}
+                              aria-label={`Delete saved kit ${session.kit.title}`}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {/* Two-Zone Study Workbench */}
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
-            {/* Left Zone: Input Panel */}
-            <div className="flex flex-col lg:sticky lg:top-20 lg:col-span-5">
+            {/* Left Zone: Capture Studio */}
+            <div className="lg:sticky lg:top-[88px] lg:col-span-5">
               <InputPanel
                 mode={mode}
                 onModeChange={setMode}
@@ -307,30 +539,31 @@ export default function StudyWorkbench() {
                   setImagePreviewUrl(null);
                 }}
                 selectedSampleId={selectedSampleId}
-                onLoadSample={handleLoadSample}
+                onLoadSample={(s) => handleLoadSample(s, false)}
                 onClearAll={handleClearAll}
                 onGenerate={handleGenerate}
                 isLoading={isLoading}
                 validationError={validationError}
                 onValidationError={setValidationError}
+                textareaRef={textareaRef}
               />
             </div>
 
-            {/* Right Zone: Tabbed Results Panel */}
+            {/* Right Zone: Living Study Kit Stage */}
             <section
               ref={resultsSectionRef}
               aria-label="Study kit results"
-              className="flex min-h-[480px] flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] lg:col-span-7"
+              className="studio-card flex min-h-[540px] scroll-mt-24 flex-col rounded-3xl lg:col-span-7"
             >
-              {/* Results Header & Tabs */}
+              {/* Header & Spring Tab Bar */}
               <div className="flex flex-col gap-3 border-b border-[var(--border)] px-4 pt-4 sm:px-6 sm:pt-5">
                 {studyKit && !isLoading && (
                   <div className="flex items-start justify-between gap-3 pb-1">
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-[var(--accent-text)]">
-                        {studyKit.subject}
+                      <p className="text-xs font-semibold text-[var(--accent-text)]">
+                        {studyKit.subject} · {studyMode}
                       </p>
-                      <h2 className="mt-0.5 text-balance font-display text-lg font-semibold leading-snug text-[var(--ink)] sm:text-xl">
+                      <h2 className="mt-0.5 text-balance font-display text-lg font-bold leading-snug text-[var(--ink)] sm:text-xl">
                         {studyKit.title}
                       </h2>
                     </div>
@@ -338,7 +571,7 @@ export default function StudyWorkbench() {
                     <button
                       type="button"
                       onClick={handleDownloadMarkdown}
-                      className="flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
+                      className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
                     >
                       {downloaded ? (
                         <>
@@ -358,11 +591,12 @@ export default function StudyWorkbench() {
                 <div
                   role="tablist"
                   aria-label="Study kit views"
-                  className="-mb-px flex items-center gap-1 overflow-x-auto sm:gap-2"
+                  className="-mb-px flex items-center gap-1 overflow-x-auto pb-0.5 sm:gap-1.5"
                 >
                   {TABS.map((tab) => {
                     const Icon = tab.icon;
                     const isActive = activeTab === tab.id;
+                    const progress = getTabProgress(tab.id);
                     return (
                       <button
                         key={tab.id}
@@ -372,14 +606,27 @@ export default function StudyWorkbench() {
                         aria-selected={isActive}
                         aria-controls={`results-panel-${tab.id}`}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`relative flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors duration-150 sm:text-sm ${
+                        className={`relative flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs font-semibold transition-colors duration-150 sm:px-3.5 sm:text-sm ${
                           isActive
-                            ? 'border-[var(--accent)] text-[var(--ink)]'
-                            : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                            ? 'text-[var(--ink)]'
+                            : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
                         <span>{tab.label}</span>
+                        {progress && (
+                          <span className="font-mono-nums ml-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                            {progress}
+                          </span>
+                        )}
+                        {isActive && (
+                          <motion.span
+                            layoutId="results-tab-underline"
+                            transition={{ type: 'spring', stiffness: 460, damping: 38 }}
+                            className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                            aria-hidden="true"
+                          />
+                        )}
                       </button>
                     );
                   })}
@@ -391,14 +638,14 @@ export default function StudyWorkbench() {
                 role="tabpanel"
                 id={`results-panel-${activeTab}`}
                 aria-labelledby={`results-tab-${activeTab}`}
-                className="flex flex-1 flex-col p-5 sm:p-6"
+                className="flex flex-1 flex-col p-4 sm:p-6"
               >
                 {isLoading ? (
                   <ResultsSkeleton activeTab={activeTab} />
                 ) : apiError ? (
                   <div
                     role="alert"
-                    className="my-auto flex flex-col items-start gap-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] p-5"
+                    className="my-auto flex flex-col items-start gap-3 rounded-2xl border border-[var(--danger-border)] bg-[var(--danger-soft)] p-5"
                   >
                     <div className="flex items-start gap-3">
                       <AlertCircle
@@ -417,48 +664,124 @@ export default function StudyWorkbench() {
                     <button
                       type="button"
                       onClick={handleGenerate}
-                      className="flex min-h-[40px] items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-subtle)]"
+                      className="flex min-h-[40px] items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-subtle)]"
                     >
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Try Again</span>
                     </button>
                   </div>
                 ) : !studyKit ? (
-                  <div className="flex flex-1 flex-col justify-between gap-6 py-1">
+                  /* Visual Blueprint Empty State */
+                  <div className="flex flex-1 flex-col justify-between gap-6">
                     <div>
-                      <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
-                        Ready when your notes are
+                      <h2 className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl">
+                        Four tools, generated in one pass
                       </h2>
-                      <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                        Once you click <span className="font-medium text-[var(--ink)]">Generate Study Kit</span>, Gemini builds all four study tools in one pass.
+                      <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+                        Paste notes on the left or pick a sample class sheet to build your interactive kit.
                       </p>
 
-                      <ol className="mt-5 divide-y divide-[var(--border)] border-y border-[var(--border)]">
-                        {EMPTY_PREVIEW_ITEMS.map((item) => (
-                          <li key={item.num} className="flex items-baseline gap-4 py-3.5">
-                            <span className="font-mono-nums w-6 shrink-0 text-xs font-semibold text-[var(--accent-text)]">
-                              {item.num}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-[var(--ink)]">
-                                {item.title}
-                              </p>
-                              <p className="mt-0.5 text-sm leading-relaxed text-[var(--ink-muted)]">
-                                {item.desc}
-                              </p>
+                      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                        {/* Card 1: Summary */}
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
+                          <div className="mb-3 space-y-1.5" aria-hidden="true">
+                            <div className="flex items-center gap-2">
+                              <span className="h-1.5 w-4 rounded-full bg-[var(--accent)]" />
+                              <span className="h-1.5 flex-1 rounded-full bg-[var(--surface-muted)]" />
                             </div>
-                          </li>
-                        ))}
-                      </ol>
+                            <div className="flex items-center gap-2">
+                              <span className="h-1.5 w-4 rounded-full bg-[var(--accent)]/60" />
+                              <span className="h-1.5 w-4/5 rounded-full bg-[var(--surface-muted)]" />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="h-1.5 w-4 rounded-full bg-[var(--amber)]/70" />
+                              <span className="h-1.5 w-2/3 rounded-full bg-[var(--surface-muted)]" />
+                            </div>
+                          </div>
+                          <p className="font-display text-sm font-semibold text-[var(--ink)]">
+                            Summary Sheet
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                            3–5 pinned-ready takeaways plus a searchable key terms glossary.
+                          </p>
+                        </div>
+
+                        {/* Card 2: Flashcards */}
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
+                          <div className="relative mb-3 h-11" aria-hidden="true">
+                            <div className="absolute inset-x-3 top-2 h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] rotate-[2deg]" />
+                            <div className="absolute inset-x-1 top-0 flex h-8 items-center justify-between rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-2.5">
+                              <span className="h-1.5 w-14 rounded-full bg-[var(--ink-muted)]/40" />
+                              <span className="h-1.5 w-5 rounded-full bg-[var(--accent)]" />
+                            </div>
+                          </div>
+                          <p className="font-display text-sm font-semibold text-[var(--ink)]">
+                            5 Flip Flashcards
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                            Stacked 3D deck with hints, shuffle, keyboard controls, and mastery bar.
+                          </p>
+                        </div>
+
+                        {/* Card 3: Quiz */}
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
+                          <div className="mb-3 space-y-1.5" aria-hidden="true">
+                            <div className="grid grid-cols-5 gap-1">
+                              <span className="h-1.5 rounded-full bg-[var(--success)]" />
+                              <span className="h-1.5 rounded-full bg-[var(--success)]" />
+                              <span className="h-1.5 rounded-full bg-[var(--accent)]" />
+                              <span className="h-1.5 rounded-full bg-[var(--surface-muted)]" />
+                              <span className="h-1.5 rounded-full bg-[var(--surface-muted)]" />
+                            </div>
+                            <div className="flex h-6 items-center gap-2 rounded-md border border-[var(--success-border)] bg-[var(--success-soft)] px-2">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[var(--success)]" />
+                              <span className="h-1.5 w-20 rounded-full bg-[var(--success)]/60" />
+                            </div>
+                          </div>
+                          <p className="font-display text-sm font-semibold text-[var(--ink)]">
+                            Scored 5-Question Quiz
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                            Instant feedback, rationales, and an animated score ring review.
+                          </p>
+                        </div>
+
+                        {/* Card 4: Study Plan */}
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
+                          <div className="mb-3 flex items-center gap-2" aria-hidden="true">
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[var(--success)]" />
+                              <span className="h-2.5 w-0.5 rounded-full bg-[var(--border-strong)]" />
+                              <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
+                            </div>
+                            <div className="flex-1 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <span className="h-1.5 w-20 rounded-full bg-[var(--surface-muted)]" />
+                                <span className="font-mono-nums text-[10px] text-[var(--ink-muted)]">08:00</span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="h-1.5 w-16 rounded-full bg-[var(--surface-muted)]" />
+                                <span className="font-mono-nums text-[10px] text-[var(--accent-text)]">05:00</span>
+                              </div>
+                            </div>
+                          </div>
+                          <p className="font-display text-sm font-semibold text-[var(--ink)]">
+                            3-Step Focus Plan
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                            Connected timeline with built-in countdown timers for every step.
+                          </p>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
                       <p className="text-xs text-[var(--ink-muted)]">
-                        No account needed. Notes are processed securely via server API.
+                        Zero accounts or databases. Kits stay saved in your browser.
                       </p>
                       <button
                         type="button"
-                        onClick={() => handleLoadSample(SAMPLE_NOTES[0])}
+                        onClick={() => handleLoadSample(SAMPLE_NOTES[0], false)}
                         className="text-xs font-semibold text-[var(--accent-text)] underline-offset-4 hover:underline"
                       >
                         Load AP Biology sample
@@ -472,15 +795,23 @@ export default function StudyWorkbench() {
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      {activeTab === 'summary' && <SummaryView kit={studyKit} />}
+                      {activeTab === 'summary' && (
+                        <SummaryView key={`sum-${kitVersion}`} kit={studyKit} />
+                      )}
                       {activeTab === 'flashcards' && (
                         <FlashcardsView
                           key={`fc-${kitVersion}`}
                           cards={studyKit.flashcards}
                           knownIds={knownCardIds}
-                          onToggleKnown={handleToggleKnownCard}
+                          onToggleKnown={(id) =>
+                            setKnownCardIds((prev) =>
+                              prev.includes(id)
+                                ? prev.filter((item) => item !== id)
+                                : [...prev, id]
+                            )
+                          }
                         />
                       )}
                       {activeTab === 'quiz' && (
@@ -488,16 +819,25 @@ export default function StudyWorkbench() {
                           key={`qz-${kitVersion}`}
                           questions={studyKit.quiz}
                           answers={quizAnswers}
-                          onSelectAnswer={handleSelectQuizAnswer}
+                          onSelectAnswer={(qId, idx) =>
+                            setQuizAnswers((prev) => ({ ...prev, [qId]: idx }))
+                          }
                           onResetQuiz={() => setQuizAnswers({})}
                           onGoToFlashcards={() => setActiveTab('flashcards')}
                         />
                       )}
                       {activeTab === 'plan' && (
                         <StudyPlanView
+                          key={`pl-${kitVersion}`}
                           steps={studyKit.studyPlan}
                           completedSteps={completedSteps}
-                          onToggleStep={handleToggleStudyStep}
+                          onToggleStep={(num) =>
+                            setCompletedSteps((prev) =>
+                              prev.includes(num)
+                                ? prev.filter((item) => item !== num)
+                                : [...prev, num]
+                            )
+                          }
                           onResetPlan={() => setCompletedSteps([])}
                         />
                       )}
@@ -509,11 +849,18 @@ export default function StudyWorkbench() {
           </div>
         </main>
 
-        {/* Quiet Footer */}
-        <footer className="border-t border-[var(--border)] bg-[var(--canvas)]">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-[var(--ink-muted)] sm:px-6 lg:px-8">
-            <span>StudySnap AI · Built for students and fast exam review</span>
-            <span>No sign-in or database required</span>
+        <footer className="border-t border-[var(--border)]">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-[var(--ink-muted)] sm:px-6 lg:px-8">
+            <span className="font-medium text-[var(--ink-secondary)]">
+              StudySnap AI
+            </span>
+            <span className="flex flex-wrap items-center gap-2">
+              <span>4 studio themes</span>
+              <span aria-hidden="true">·</span>
+              <span>Server-side Gemini API</span>
+              <span aria-hidden="true">·</span>
+              <span>Zero sign-in required</span>
+            </span>
           </div>
         </footer>
       </div>
