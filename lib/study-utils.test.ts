@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateQuizScore,
+  countWords,
+  estimateBase64Bytes,
+  formatStudyKitAsMarkdown,
+  parseAndValidateStudyKit,
+  shuffleItems,
+  stepIndex,
+  validateTextNotes,
+  validateUploadedImage,
+} from './study-utils';
+
+const VALID_SAMPLE_KIT = {
+  title: 'Cellular Respiration Overview',
+  subject: 'Biology',
+  summary: [
+    'Cells break down glucose with oxygen to produce ATP, carbon dioxide, and water.',
+    'Glycolysis occurs in the cytoplasm without requiring oxygen.',
+    'Oxidative phosphorylation yields the largest share of ATP using a proton gradient.',
+  ],
+  keyTerms: [
+    { term: 'ATP', definition: 'Primary energy-carrying molecule used by cells.' },
+    { term: 'Glycolysis', definition: 'Anaerobic pathway splitting glucose into two pyruvate.' },
+  ],
+  flashcards: [
+    { question: 'Where does glycolysis occur?', answer: 'In the cytoplasm.', hint: 'Outside mitochondria' },
+    { question: 'What is the final electron acceptor in the ETC?', answer: 'Oxygen (O2).', hint: 'Forms water' },
+    { question: 'How many turns of the Krebs cycle per glucose?', answer: 'Two turns.', hint: 'One per pyruvate' },
+    { question: 'What powers ATP synthase?', answer: 'H+ proton gradient.', hint: 'Chemiosmosis' },
+    { question: 'What does fermentation regenerate?', answer: 'NAD+ so glycolysis keeps running.', hint: 'Electron carrier' },
+  ],
+  quiz: [
+    {
+      question: 'Which stage takes place in the cytoplasm?',
+      options: ['Glycolysis', 'Krebs cycle', 'ETC', 'Pyruvate oxidation'],
+      correctIndex: 0,
+      explanation: 'Glycolysis breaks down glucose in the cytosol.',
+    },
+    {
+      question: 'Which molecule is the final electron acceptor?',
+      options: ['CO2', 'O2', 'Glucose', 'NAD+'],
+      correctIndex: 1,
+      explanation: 'Oxygen accepts electrons and combines with protons to form water.',
+    },
+    {
+      question: 'How many pyruvate molecules come from one glucose?',
+      options: ['1', '2', '3', '4'],
+      correctIndex: 1,
+      explanation: 'A 6-carbon glucose splits into two 3-carbon pyruvates.',
+    },
+    {
+      question: 'Where is the citric acid cycle located?',
+      options: ['Nucleus', 'Cytoplasm', 'Mitochondrial matrix', 'Plasma membrane'],
+      correctIndex: 2,
+      explanation: 'Krebs cycle enzymes reside in the mitochondrial matrix.',
+    },
+    {
+      question: 'Which process yields the most ATP per glucose?',
+      options: ['Glycolysis', 'Fermentation', 'Krebs cycle', 'Oxidative phosphorylation'],
+      correctIndex: 3,
+      explanation: 'Chemiosmosis drives ~26–28 ATP during oxidative phosphorylation.',
+    },
+  ],
+  studyPlan: [
+    {
+      title: 'Map the three stages',
+      durationMinutes: 6,
+      action: 'Sketch cytoplasm, matrix, and inner membrane and label ATP output.',
+      focusGoal: 'Lock in where each stage happens.',
+    },
+    {
+      title: 'Drill the flashcards',
+      durationMinutes: 8,
+      action: 'Go through all 5 cards aloud before flipping.',
+      focusGoal: 'Build active recall of key molecules.',
+    },
+    {
+      title: 'Retake the quiz cold',
+      durationMinutes: 6,
+      action: 'Complete all 5 quiz questions without peeking at notes.',
+      focusGoal: 'Aim for 5/5 mastery.',
+    },
+  ],
+};
+
+test('countWords counts whitespace-separated words accurately', () => {
+  assert.equal(countWords(''), 0);
+  assert.equal(countWords('   \n\t  '), 0);
+  assert.equal(countWords('ATP powers   cellular\nwork'), 4);
+});
+
+test('validateTextNotes enforces empty, minimum, and valid bounds', () => {
+  assert.equal(validateTextNotes('   ').valid, false);
+  assert.equal(validateTextNotes('too short').valid, false);
+  const ok = validateTextNotes('Glycolysis splits glucose into two pyruvate molecules inside the cytoplasm.');
+  assert.equal(ok.valid, true);
+});
+
+test('validateUploadedImage verifies MIME type, base64 characters, and size', () => {
+  const badMime = validateUploadedImage({ mimeType: 'image/svg+xml', base64: 'YWJj' });
+  assert.equal(badMime.valid, false);
+
+  const badBase64 = validateUploadedImage({ mimeType: 'image/png', base64: 'not valid!!' });
+  assert.equal(badBase64.valid, false);
+
+  const valid = validateUploadedImage({ mimeType: 'image/png', base64: 'YWJjZA==' });
+  assert.equal(valid.valid, true);
+  assert.equal(estimateBase64Bytes('YWJjZA=='), 4);
+});
+
+test('parseAndValidateStudyKit accepts complete structured data and clamps counts', () => {
+  const kit = parseAndValidateStudyKit(VALID_SAMPLE_KIT);
+  assert.equal(kit.summary.length, 3);
+  assert.equal(kit.flashcards.length, 5);
+  assert.equal(kit.quiz.length, 5);
+  assert.equal(kit.studyPlan.length, 3);
+  assert.equal(kit.flashcards[0].id, 'fc-1');
+  assert.equal(kit.quiz[2].id, 'q-3');
+});
+
+test('parseAndValidateStudyKit rejects incomplete or invalid quiz payloads', () => {
+  assert.throws(() => parseAndValidateStudyKit(null));
+  assert.throws(() =>
+    parseAndValidateStudyKit({
+      ...VALID_SAMPLE_KIT,
+      summary: ['only one'],
+    })
+  );
+  assert.throws(() =>
+    parseAndValidateStudyKit({
+      ...VALID_SAMPLE_KIT,
+      quiz: VALID_SAMPLE_KIT.quiz.map((q, i) => (i === 0 ? { ...q, correctIndex: 7 } : q)),
+    })
+  );
+});
+
+test('calculateQuizScore tallies correct, answered, and rounded percentage', () => {
+  const kit = parseAndValidateStudyKit(VALID_SAMPLE_KIT);
+  const partial = calculateQuizScore(kit.quiz, { 'q-1': 0, 'q-2': 0 });
+  assert.deepEqual(partial, { correct: 1, answered: 2, total: 5, percentage: 20 });
+
+  const perfect = calculateQuizScore(kit.quiz, {
+    'q-1': 0,
+    'q-2': 1,
+    'q-3': 1,
+    'q-4': 2,
+    'q-5': 3,
+  });
+  assert.deepEqual(perfect, { correct: 5, answered: 5, total: 5, percentage: 100 });
+});
+
+test('stepIndex wraps cleanly forward and backward', () => {
+  assert.equal(stepIndex(0, -1, 5), 4);
+  assert.equal(stepIndex(4, 1, 5), 0);
+  assert.equal(stepIndex(2, 1, 5), 3);
+  assert.equal(stepIndex(0, 1, 0), 0);
+});
+
+test('shuffleItems returns a new array containing the same elements', () => {
+  const input = [1, 2, 3, 4, 5];
+  const shuffled = shuffleItems(input, () => 0.25);
+  assert.equal(shuffled.length, input.length);
+  assert.notEqual(shuffled, input);
+  assert.deepEqual([...shuffled].sort(), input);
+});
+
+test('formatStudyKitAsMarkdown exports all four sections cleanly', () => {
+  const kit = parseAndValidateStudyKit(VALID_SAMPLE_KIT);
+  const md = formatStudyKitAsMarkdown(kit);
+  assert.match(md, /# Cellular Respiration Overview/);
+  assert.match(md, /## Summary/);
+  assert.match(md, /## Flashcards/);
+  assert.match(md, /## Quiz/);
+  assert.match(md, /## 3-Step Study Plan/);
+});

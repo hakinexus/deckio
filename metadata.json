@@ -1,0 +1,6 @@
+{
+  "name": "StudySnap AI",
+  "description": "Convert messy class notes or textbook photos into concise summaries, interactive flip flashcards, scored multiple-choice quizzes, and bite-sized 3-step study plans.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

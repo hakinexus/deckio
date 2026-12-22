@@ -1,0 +1,278 @@
+import type {
+  Flashcard,
+  QuizQuestion,
+  StudyKit,
+  StudyPlanStep,
+  UploadedImagePayload,
+} from './study-types';
+
+export const MAX_NOTES_LENGTH = 20000;
+export const MIN_NOTES_LENGTH = 20;
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded limit
+export const ALLOWED_IMAGE_MIME_TYPES = new Set<string>([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
+
+export function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
+export function validateTextNotes(raw: string): { valid: true; value: string } | { valid: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Please paste some class notes or upload a photo first.' };
+  }
+  if (trimmed.length < MIN_NOTES_LENGTH) {
+    return {
+      valid: false,
+      error: `Add a bit more detail (at least ${MIN_NOTES_LENGTH} characters) so the study kit is accurate.`,
+    };
+  }
+  if (trimmed.length > MAX_NOTES_LENGTH) {
+    return {
+      valid: false,
+      error: `Notes are too long (${trimmed.length.toLocaleString()} characters). Keep them under ${MAX_NOTES_LENGTH.toLocaleString()} characters.`,
+    };
+  }
+  return { valid: true, value: trimmed };
+}
+
+export function estimateBase64Bytes(base64: string): number {
+  const cleaned = base64.replace(/\s+/g, '');
+  if (!cleaned) return 0;
+  const padding = cleaned.endsWith('==') ? 2 : cleaned.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((cleaned.length * 3) / 4) - padding);
+}
+
+export function validateUploadedImage(
+  image: unknown
+): { valid: true; value: UploadedImagePayload } | { valid: false; error: string } {
+  if (!image || typeof image !== 'object') {
+    return { valid: false, error: 'Invalid image upload payload.' };
+  }
+  const candidate = image as Record<string, unknown>;
+  const mimeType = typeof candidate.mimeType === 'string' ? candidate.mimeType.trim() : '';
+  const base64 = typeof candidate.base64 === 'string' ? candidate.base64.trim() : '';
+  const fileName = typeof candidate.fileName === 'string' ? candidate.fileName.slice(0, 160) : undefined;
+
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+    return { valid: false, error: 'Please upload a PNG, JPG, or WebP image of your notes.' };
+  }
+  if (!base64 || !/^[A-Za-z0-9+/=]+$/.test(base64)) {
+    return { valid: false, error: 'The uploaded image data could not be read. Try choosing the file again.' };
+  }
+  const byteSize = estimateBase64Bytes(base64);
+  if (byteSize === 0 || byteSize > MAX_IMAGE_BYTES) {
+    return { valid: false, error: 'Image must be smaller than 4 MB. Try a tighter crop or compressed photo.' };
+  }
+
+  return {
+    valid: true,
+    value: {
+      base64,
+      mimeType: mimeType as UploadedImagePayload['mimeType'],
+      fileName,
+    },
+  };
+}
+
+function asCleanString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value.trim() : fallback;
+}
+
+export function parseAndValidateStudyKit(raw: unknown): StudyKit {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('The AI response was not a valid study kit object.');
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const title = asCleanString(obj.title, 'Study Kit');
+  const subject = asCleanString(obj.subject, 'General Studies');
+
+  const rawSummary = Array.isArray(obj.summary) ? obj.summary : [];
+  const summary = rawSummary
+    .map((item) => asCleanString(item))
+    .filter((item) => item.length > 0)
+    .slice(0, 5);
+
+  if (summary.length < 3) {
+    throw new Error('Generated summary did not contain at least 3 key takeaways.');
+  }
+
+  const rawKeyTerms = Array.isArray(obj.keyTerms) ? obj.keyTerms : [];
+  const keyTerms = rawKeyTerms
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const entry = item as Record<string, unknown>;
+      const term = asCleanString(entry.term);
+      const definition = asCleanString(entry.definition);
+      if (!term || !definition) return null;
+      return { term, definition };
+    })
+    .filter((item): item is { term: string; definition: string } => item !== null)
+    .slice(0, 6);
+
+  const rawFlashcards = Array.isArray(obj.flashcards) ? obj.flashcards : [];
+  const flashcards: Flashcard[] = rawFlashcards
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const card = item as Record<string, unknown>;
+      const question = asCleanString(card.question);
+      const answer = asCleanString(card.answer);
+      const hint = asCleanString(card.hint);
+      if (!question || !answer) return null;
+      return {
+        id: `fc-${idx + 1}`,
+        question,
+        answer,
+        hint,
+      };
+    })
+    .filter((item): item is Flashcard => item !== null)
+    .slice(0, 5);
+
+  if (flashcards.length < 5) {
+    throw new Error('Generated flashcards did not include all 5 cards.');
+  }
+
+  const rawQuiz = Array.isArray(obj.quiz) ? obj.quiz : [];
+  const quiz: QuizQuestion[] = rawQuiz
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const q = item as Record<string, unknown>;
+      const question = asCleanString(q.question);
+      const rawOpts = Array.isArray(q.options) ? q.options.map((o) => asCleanString(o)).filter(Boolean) : [];
+      const correctIndex =
+        typeof q.correctIndex === 'number' && Number.isInteger(q.correctIndex) ? q.correctIndex : -1;
+      const explanation = asCleanString(q.explanation);
+      if (!question || rawOpts.length !== 4 || correctIndex < 0 || correctIndex > 3) return null;
+      return {
+        id: `q-${idx + 1}`,
+        question,
+        options: [rawOpts[0], rawOpts[1], rawOpts[2], rawOpts[3]] as [string, string, string, string],
+        correctIndex,
+        explanation: explanation || 'Review this concept in your summary and flashcards.',
+      };
+    })
+    .filter((item): item is QuizQuestion => item !== null)
+    .slice(0, 5);
+
+  if (quiz.length < 5) {
+    throw new Error('Generated quiz did not include 5 valid multiple-choice questions.');
+  }
+
+  const rawPlan = Array.isArray(obj.studyPlan) ? obj.studyPlan : [];
+  const studyPlan: StudyPlanStep[] = rawPlan
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const step = item as Record<string, unknown>;
+      const stepTitle = asCleanString(step.title);
+      const action = asCleanString(step.action);
+      const focusGoal = asCleanString(step.focusGoal);
+      const durationRaw = typeof step.durationMinutes === 'number' ? Math.round(step.durationMinutes) : 10;
+      const durationMinutes = Math.min(60, Math.max(2, durationRaw));
+      if (!stepTitle || !action) return null;
+      return {
+        stepNumber: idx + 1,
+        title: stepTitle,
+        durationMinutes,
+        action,
+        focusGoal: focusGoal || 'Reinforce core understanding',
+      };
+    })
+    .filter((item): item is StudyPlanStep => item !== null)
+    .slice(0, 3);
+
+  if (studyPlan.length < 3) {
+    throw new Error('Generated study plan did not include 3 clear steps.');
+  }
+
+  return {
+    title,
+    subject,
+    summary,
+    keyTerms,
+    flashcards,
+    quiz,
+    studyPlan,
+  };
+}
+
+export function calculateQuizScore(
+  quiz: QuizQuestion[],
+  answers: Record<string, number>
+): { correct: number; answered: number; total: number; percentage: number } {
+  const total = quiz.length;
+  let answered = 0;
+  let correct = 0;
+  for (const q of quiz) {
+    const picked = answers[q.id];
+    if (typeof picked === 'number') {
+      answered += 1;
+      if (picked === q.correctIndex) {
+        correct += 1;
+      }
+    }
+  }
+  const percentage = total > 0 ? Math.round((correct / total) * 100) : 0;
+  return { correct, answered, total, percentage };
+}
+
+export function stepIndex(current: number, delta: number, length: number): number {
+  if (length <= 0) return 0;
+  return (current + delta + length) % length;
+}
+
+export function shuffleItems<T>(items: T[], rng: () => number = Math.random): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function formatStudyKitAsMarkdown(kit: StudyKit): string {
+  const lines: string[] = [];
+  lines.push(`# ${kit.title}`);
+  lines.push(`Subject: ${kit.subject}`);
+  lines.push('');
+  lines.push('## Summary');
+  for (const point of kit.summary) {
+    lines.push(`- ${point}`);
+  }
+  if (kit.keyTerms.length > 0) {
+    lines.push('');
+    lines.push('## Key Terms');
+    for (const term of kit.keyTerms) {
+      lines.push(`- **${term.term}**: ${term.definition}`);
+    }
+  }
+  lines.push('');
+  lines.push('## Flashcards');
+  kit.flashcards.forEach((card, idx) => {
+    lines.push(`${idx + 1}. **Q:** ${card.question}`);
+    lines.push(`   **A:** ${card.answer}`);
+  });
+  lines.push('');
+  lines.push('## Quiz');
+  const letters = ['A', 'B', 'C', 'D'];
+  kit.quiz.forEach((q, idx) => {
+    lines.push(`${idx + 1}. ${q.question}`);
+    q.options.forEach((opt, optIdx) => {
+      const marker = optIdx === q.correctIndex ? ' (Correct)' : '';
+      lines.push(`   - ${letters[optIdx]}. ${opt}${marker}`);
+    });
+    lines.push(`   *Explanation:* ${q.explanation}`);
+  });
+  lines.push('');
+  lines.push('## 3-Step Study Plan');
+  kit.studyPlan.forEach((step) => {
+    lines.push(`${step.stepNumber}. **${step.title}** (${step.durationMinutes} min) — ${step.action}`);
+  });
+  return lines.join('\n');
+}
