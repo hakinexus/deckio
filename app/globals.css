@@ -1,8 +1,80 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Default: Obsidian (Midnight Focus) */
+/* Default: Warm Paper (Archival Library Desk) */
 :root,
+[data-theme="paper"] {
+  --canvas: #f4eee2;
+  --canvas-dot: rgba(68, 50, 30, 0.085);
+  --aura-primary: rgba(180, 83, 9, 0.11);
+  --aura-secondary: rgba(22, 101, 52, 0.065);
+  --surface: #fdfaf4;
+  --surface-elevated: #fffdf9;
+  --surface-subtle: #eee7d7;
+  --surface-muted: #e2d8c3;
+  --surface-glass: rgba(253, 250, 244, 0.86);
+  --border: #dad0bc;
+  --border-strong: #c2b397;
+  --ink: #1c1610;
+  --ink-secondary: #483d31;
+  --ink-muted: #5e5141;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-soft: #f8e8d0;
+  --accent-ring: rgba(180, 83, 9, 0.24);
+  --accent-ink: #ffffff;
+  --accent-text: #8a3d0a;
+  --success: #166534;
+  --success-soft: #e8f4ec;
+  --success-border: #86c79c;
+  --danger: #9f1239;
+  --danger-soft: #fdeef2;
+  --danger-border: #e9a3b4;
+  --amber: #a16207;
+  --amber-soft: #fdf2cf;
+  --shadow-card: 0 1px 0 rgba(255, 253, 249, 0.9) inset, 0 1px 3px rgba(45, 33, 18, 0.05), 0 18px 40px -24px rgba(45, 33, 18, 0.2);
+  --shadow-float: 0 1px 0 rgba(255, 253, 249, 0.92) inset, 0 14px 36px -12px rgba(45, 33, 18, 0.16), 0 2px 4px rgba(45, 33, 18, 0.05);
+  --notebook-line: rgba(146, 64, 14, 0.12);
+  color-scheme: light;
+}
+
+/* Studio (Crisp Optical Daylight) */
+[data-theme="studio"] {
+  --canvas: #f6f7fb;
+  --canvas-dot: rgba(15, 23, 42, 0.085);
+  --aura-primary: rgba(79, 70, 229, 0.11);
+  --aura-secondary: rgba(124, 58, 237, 0.07);
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #eff1f7;
+  --surface-muted: #e3e7f2;
+  --surface-glass: rgba(255, 255, 255, 0.84);
+  --border: #dfe3ee;
+  --border-strong: #c6cde0;
+  --ink: #0f1320;
+  --ink-secondary: #41485e;
+  --ink-muted: #555e76;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --accent-ring: rgba(79, 70, 229, 0.25);
+  --accent-ink: #ffffff;
+  --accent-text: #4338ca;
+  --success: #047857;
+  --success-soft: #ecfdf5;
+  --success-border: #6ee7b7;
+  --danger: #be123c;
+  --danger-soft: #fff1f2;
+  --danger-border: #fda4af;
+  --amber: #b45309;
+  --amber-soft: #fef3c7;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 38px -24px rgba(15, 23, 42, 0.16);
+  --shadow-float: 0 14px 36px -12px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --notebook-line: rgba(79, 70, 229, 0.11);
+  color-scheme: light;
+}
+
+/* Obsidian (Midnight Focus) */
 [data-theme="obsidian"] {
   --canvas: #07090f;
   --canvas-dot: rgba(148, 163, 184, 0.14);
@@ -36,78 +108,6 @@
   --shadow-float: 0 12px 36px -10px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
   --notebook-line: rgba(148, 163, 184, 0.11);
   color-scheme: dark;
-}
-
-/* Studio (Crisp Optical Daylight) */
-[data-theme="studio"] {
-  --canvas: #f6f7fb;
-  --canvas-dot: rgba(15, 23, 42, 0.085);
-  --aura-primary: rgba(79, 70, 229, 0.11);
-  --aura-secondary: rgba(124, 58, 237, 0.07);
-  --surface: #ffffff;
-  --surface-elevated: #ffffff;
-  --surface-subtle: #eff1f7;
-  --surface-muted: #e3e7f2;
-  --surface-glass: rgba(255, 255, 255, 0.82);
-  --border: #dfe3ee;
-  --border-strong: #c6cde0;
-  --ink: #0f1320;
-  --ink-secondary: #41485e;
-  --ink-muted: #5c647d;
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-soft: #eef0ff;
-  --accent-ring: rgba(79, 70, 229, 0.25);
-  --accent-ink: #ffffff;
-  --accent-text: #4338ca;
-  --success: #047857;
-  --success-soft: #ecfdf5;
-  --success-border: #6ee7b7;
-  --danger: #be123c;
-  --danger-soft: #fff1f2;
-  --danger-border: #fda4af;
-  --amber: #b45309;
-  --amber-soft: #fef3c7;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 38px -24px rgba(15, 23, 42, 0.16);
-  --shadow-float: 0 14px 36px -12px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --notebook-line: rgba(79, 70, 229, 0.11);
-  color-scheme: light;
-}
-
-/* Warm Paper (Archival Library Desk) */
-[data-theme="paper"] {
-  --canvas: #f5f0e6;
-  --canvas-dot: rgba(68, 52, 34, 0.09);
-  --aura-primary: rgba(180, 83, 9, 0.1);
-  --aura-secondary: rgba(21, 94, 71, 0.07);
-  --surface: #fcf9f3;
-  --surface-elevated: #fffdf9;
-  --surface-subtle: #eee7d8;
-  --surface-muted: #e3d9c6;
-  --surface-glass: rgba(252, 249, 243, 0.84);
-  --border: #dcd2be;
-  --border-strong: #c4b69b;
-  --ink: #1d1812;
-  --ink-secondary: #4a4035;
-  --ink-muted: #685c4d;
-  --accent: #b45309;
-  --accent-hover: #92400e;
-  --accent-soft: #f9ebd7;
-  --accent-ring: rgba(180, 83, 9, 0.25);
-  --accent-ink: #ffffff;
-  --accent-text: #92400e;
-  --success: #166534;
-  --success-soft: #eaf5ed;
-  --success-border: #86efac;
-  --danger: #9f1239;
-  --danger-soft: #fef1f3;
-  --danger-border: #fda4af;
-  --amber: #a16207;
-  --amber-soft: #fef3c7;
-  --shadow-card: 0 1px 2px rgba(45, 33, 18, 0.05), 0 18px 36px -24px rgba(45, 33, 18, 0.18);
-  --shadow-float: 0 14px 36px -12px rgba(45, 33, 18, 0.16), 0 1px 2px rgba(45, 33, 18, 0.05);
-  --notebook-line: rgba(146, 64, 14, 0.11);
-  color-scheme: light;
 }
 
 /* Matcha (Calm Botanical Dark) */
@@ -288,6 +288,12 @@ body {
   html {
     scroll-behavior: auto;
   }
+}
+
+/* Theme-matched text selection */
+::selection {
+  background-color: var(--accent-soft);
+  color: var(--ink);
 }
 
 /* Accessible focus outline */

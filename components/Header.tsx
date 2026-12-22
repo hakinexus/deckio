@@ -57,7 +57,7 @@ export default function Header({
           className="flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-[17px] font-bold tracking-tight text-[var(--ink)] focus-visible:rounded-lg sm:text-lg"
         >
           <span
-            className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm"
+            className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] shadow-[0_1px_0_rgba(255,255,255,0.28)_inset,0_2px_6px_-2px_rgba(0,0,0,0.28)]"
             aria-hidden="true"
           >
             <BookOpenCheck className="h-[17px] w-[17px]" strokeWidth={2.25} />
@@ -131,7 +131,7 @@ export default function Header({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 6, scale: 0.96 }}
                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="studio-float absolute right-0 mt-2.5 w-64 origin-top-right rounded-2xl p-2"
+                className="absolute right-0 mt-2.5 w-64 origin-top-right rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-2 shadow-[var(--shadow-float)]"
               >
                 <p className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold text-[var(--ink-muted)]">
                   Studio Theme

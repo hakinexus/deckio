@@ -12,10 +12,9 @@ No login, no database, and zero setup beyond a single API key.
 4. **3-Step Focus Plan** — Connected vertical timeline with built-in countdown Focus Timers (`Start` / `Pause` / `Reset`) for every step.
 
 Highlights:
-- **4 Studio Themes**: Switch seamlessly between **Obsidian**, **Studio**, **Warm Paper**, and **Matcha** with smooth View Transition morphing.
+- **4 Studio Themes**: Defaults to **Warm Paper** and switches seamlessly between **Warm Paper**, **Studio**, **Obsidian**, and **Matcha** with smooth View Transition morphing.
 - **Study Depth Modes**: Toggle between **Balanced**, **Exam Prep**, and **Simple** to tune Gemini's depth and quiz difficulty.
 - **Photo & Clipboard Upload**: Drop, browse, or paste (`Ctrl/Cmd+V`) a photo of handwritten notes or textbook pages (PNG, JPG, WebP up to 4 MB).
-- **3 One-Click Sample Subjects**: Test instantly with **AP Biology**, **World History**, or **AP Physics** notes.
 - **Saved Kits & Markdown Export**: Recent study kits stay saved in your browser (`localStorage`), and any kit downloads cleanly as `.md`.
 
 ## Tech Stack
@@ -66,16 +65,17 @@ app/
   layout.tsx              # Fonts (Bricolage Grotesque, Plus Jakarta Sans, IBM Plex Mono) & metadata
   page.tsx                # Entry page rendering StudyWorkbench
 components/
-  Header.tsx              # Top navigation bar & light/dark toggle
-  InputPanel.tsx          # Textarea, image dropzone, clipboard paste & sample notes
+  Header.tsx              # Floating glass navigation bar & theme studio picker
+  HeroSection.tsx         # Editorial hero & interactive 4-tool kit index
+  InputPanel.tsx          # Ruled notes editor, image dropzone & clipboard paste
   ResultsSkeleton.tsx     # Tab-matched loading skeletons
-  SummaryView.tsx         # Summary takeaways, copy button & key terms
-  FlashcardsView.tsx      # 3D flip cards with shuffle, Prev/Next & known tracking
+  SummaryView.tsx         # Pinnable summary takeaways, copy button & glossary
+  FlashcardsView.tsx      # Stacked 3D flip cards with shuffle & mastery tracking
   QuizView.tsx            # Scored 5-question quiz with instant feedback & review
-  StudyPlanView.tsx       # Checkable 3-step timed study plan
-  StudyWorkbench.tsx      # Main two-zone workbench layout & state
+  StudyPlanView.tsx       # Checkable 3-step plan with built-in countdown timers
+  StudyWorkbench.tsx      # Main two-zone workbench layout & local history state
 lib/
-  sample-notes.ts         # AP Biology & World History example notes
+  themes.ts               # Theme definitions (Warm Paper default)
   study-types.ts          # Shared TypeScript interfaces
   study-utils.ts          # Input validation, schema checks, scoring & Markdown export
   study-utils.test.ts     # Unit tests (run with npx tsx --test lib/study-utils.test.ts)

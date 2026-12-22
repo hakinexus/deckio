@@ -22,7 +22,6 @@ import SummaryView from '@/components/SummaryView';
 import FlashcardsView from '@/components/FlashcardsView';
 import QuizView from '@/components/QuizView';
 import StudyPlanView from '@/components/StudyPlanView';
-import { SAMPLE_NOTES, type SampleNoteSet } from '@/lib/sample-notes';
 import {
   DEFAULT_THEME,
   type ThemeId,
@@ -43,7 +42,7 @@ import {
   validateTextNotes,
 } from '@/lib/study-utils';
 
-const THEME_STORAGE_KEY = 'studysnap-theme-v2';
+const THEME_STORAGE_KEY = 'studysnap-theme-v3';
 const HISTORY_STORAGE_KEY = 'studysnap-history-v1';
 
 const themeListeners = new Set<() => void>();
@@ -168,7 +167,6 @@ export default function StudyWorkbench() {
   const [notes, setNotes] = useState('');
   const [image, setImage] = useState<UploadedImagePayload | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [selectedSampleId, setSelectedSampleId] = useState<SampleNoteSet['id'] | null>(null);
 
   const [activeTab, setActiveTab] = useState<StudyTab>('summary');
   const [studyKit, setStudyKit] = useState<StudyKit | null>(null);
@@ -240,24 +238,16 @@ export default function StudyWorkbench() {
     }, 320);
   }
 
-  function handleLoadSample(sample: SampleNoteSet, scrollToDesk = false) {
-    setMode('text');
-    setNotes(sample.notes);
-    setSelectedSampleId(sample.id);
-    setImage(null);
-    setImagePreviewUrl(null);
+  function openPhotoUploader() {
+    setMode('image');
     setValidationError(null);
-    setApiError(null);
-    if (scrollToDesk) {
-      deskRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    deskRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function handleClearAll() {
     setNotes('');
     setImage(null);
     setImagePreviewUrl(null);
-    setSelectedSampleId(null);
     setValidationError(null);
     setApiError(null);
   }
@@ -393,16 +383,18 @@ export default function StudyWorkbench() {
         <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-16 sm:px-6 lg:px-8">
           <HeroSection
             onStartTyping={scrollToDeskAndFocus}
-            onTryBiologySample={() => handleLoadSample(SAMPLE_NOTES[0], true)}
+            onUploadPhoto={openPhotoUploader}
+            activeTab={activeTab}
+            onSelectSection={handleSelectTab}
           />
 
           {/* Studio Utility Toolbar */}
           <div
             ref={deskRef}
-            className="mb-4 flex scroll-mt-24 flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-6"
+            className="mb-4 flex scroll-mt-24 flex-col gap-3 border-t border-[var(--border)] pt-6 sm:flex-row sm:items-center sm:justify-between"
           >
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-semibold text-[var(--ink-muted)]">
+            <div className="flex items-center justify-between gap-2.5 sm:justify-start">
+              <span className="shrink-0 text-xs font-semibold text-[var(--ink-muted)]">
                 Study depth
               </span>
               <div
@@ -420,7 +412,7 @@ export default function StudyWorkbench() {
                       aria-checked={selected}
                       title={item.title}
                       onClick={() => setStudyMode(item.id)}
-                      className={`relative min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                      className={`relative min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors sm:px-3 ${
                         selected
                           ? 'text-[var(--ink)]'
                           : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -442,7 +434,7 @@ export default function StudyWorkbench() {
             </div>
 
             {/* Session History Popover */}
-            <div ref={historyMenuRef} className="relative">
+            <div ref={historyMenuRef} className="relative self-end sm:self-auto">
               <button
                 type="button"
                 onClick={() => setHistoryOpen((prev) => !prev)}
@@ -466,7 +458,7 @@ export default function StudyWorkbench() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="studio-float absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] origin-top-right rounded-2xl p-2"
+                    className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] origin-top-right rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-2 shadow-[var(--shadow-float)]"
                   >
                     <div className="flex items-center justify-between px-2.5 pb-2 pt-1">
                       <p className="text-xs font-semibold text-[var(--ink)]">
@@ -524,10 +516,7 @@ export default function StudyWorkbench() {
                 mode={mode}
                 onModeChange={setMode}
                 notes={notes}
-                onNotesChange={(value) => {
-                  setNotes(value);
-                  if (selectedSampleId) setSelectedSampleId(null);
-                }}
+                onNotesChange={setNotes}
                 image={image}
                 imagePreviewUrl={imagePreviewUrl}
                 onImageSelected={(payload, previewUrl) => {
@@ -538,8 +527,6 @@ export default function StudyWorkbench() {
                   setImage(null);
                   setImagePreviewUrl(null);
                 }}
-                selectedSampleId={selectedSampleId}
-                onLoadSample={(s) => handleLoadSample(s, false)}
                 onClearAll={handleClearAll}
                 onGenerate={handleGenerate}
                 isLoading={isLoading}
@@ -671,20 +658,28 @@ export default function StudyWorkbench() {
                     </button>
                   </div>
                 ) : !studyKit ? (
-                  /* Visual Blueprint Empty State */
+                  /* Interactive Visual Blueprint Empty State */
                   <div className="flex flex-1 flex-col justify-between gap-6">
                     <div>
                       <h2 className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl">
                         Four tools, generated in one pass
                       </h2>
                       <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-                        Paste notes on the left or pick a sample class sheet to build your interactive kit.
+                        Paste your notes or upload a photo on the left to build your personalized study kit.
                       </p>
 
                       <div className="mt-5 grid gap-3 sm:grid-cols-2">
                         {/* Card 1: Summary */}
-                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
-                          <div className="mb-3 space-y-1.5" aria-hidden="true">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('summary')}
+                          className={`flex flex-col rounded-2xl border p-4 text-left transition-all duration-150 ${
+                            activeTab === 'summary'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                              : 'border-[var(--border)] bg-[var(--canvas)]/75 hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]'
+                          }`}
+                        >
+                          <div className="mb-3 flex h-11 flex-col justify-center space-y-1.5" aria-hidden="true">
                             <div className="flex items-center gap-2">
                               <span className="h-1.5 w-4 rounded-full bg-[var(--accent)]" />
                               <span className="h-1.5 flex-1 rounded-full bg-[var(--surface-muted)]" />
@@ -702,12 +697,20 @@ export default function StudyWorkbench() {
                             Summary Sheet
                           </p>
                           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                            3–5 pinned-ready takeaways plus a searchable key terms glossary.
+                            3–5 pinnable takeaways plus a searchable key terms glossary.
                           </p>
-                        </div>
+                        </button>
 
                         {/* Card 2: Flashcards */}
-                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('flashcards')}
+                          className={`flex flex-col rounded-2xl border p-4 text-left transition-all duration-150 ${
+                            activeTab === 'flashcards'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                              : 'border-[var(--border)] bg-[var(--canvas)]/75 hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]'
+                          }`}
+                        >
                           <div className="relative mb-3 h-11" aria-hidden="true">
                             <div className="absolute inset-x-3 top-2 h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] rotate-[2deg]" />
                             <div className="absolute inset-x-1 top-0 flex h-8 items-center justify-between rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-2.5">
@@ -721,11 +724,19 @@ export default function StudyWorkbench() {
                           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
                             Stacked 3D deck with hints, shuffle, keyboard controls, and mastery bar.
                           </p>
-                        </div>
+                        </button>
 
                         {/* Card 3: Quiz */}
-                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
-                          <div className="mb-3 space-y-1.5" aria-hidden="true">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('quiz')}
+                          className={`flex flex-col rounded-2xl border p-4 text-left transition-all duration-150 ${
+                            activeTab === 'quiz'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                              : 'border-[var(--border)] bg-[var(--canvas)]/75 hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]'
+                          }`}
+                        >
+                          <div className="mb-3 flex h-11 flex-col justify-center space-y-1.5" aria-hidden="true">
                             <div className="grid grid-cols-5 gap-1">
                               <span className="h-1.5 rounded-full bg-[var(--success)]" />
                               <span className="h-1.5 rounded-full bg-[var(--success)]" />
@@ -744,11 +755,19 @@ export default function StudyWorkbench() {
                           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
                             Instant feedback, rationales, and an animated score ring review.
                           </p>
-                        </div>
+                        </button>
 
                         {/* Card 4: Study Plan */}
-                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/75 p-4">
-                          <div className="mb-3 flex items-center gap-2" aria-hidden="true">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('plan')}
+                          className={`flex flex-col rounded-2xl border p-4 text-left transition-all duration-150 ${
+                            activeTab === 'plan'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                              : 'border-[var(--border)] bg-[var(--canvas)]/75 hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]'
+                          }`}
+                        >
+                          <div className="mb-3 flex h-11 items-center gap-2" aria-hidden="true">
                             <div className="flex flex-col items-center gap-1">
                               <span className="h-2.5 w-2.5 rounded-full bg-[var(--success)]" />
                               <span className="h-2.5 w-0.5 rounded-full bg-[var(--border-strong)]" />
@@ -756,12 +775,12 @@ export default function StudyWorkbench() {
                             </div>
                             <div className="flex-1 space-y-2.5">
                               <div className="flex items-center justify-between">
-                                <span className="h-1.5 w-20 rounded-full bg-[var(--surface-muted)]" />
-                                <span className="font-mono-nums text-[10px] text-[var(--ink-muted)]">08:00</span>
+                                <span className="h-1.5 w-24 rounded-full bg-[var(--surface-muted)]" />
+                                <span className="h-1.5 w-8 rounded-full bg-[var(--border-strong)]" />
                               </div>
                               <div className="flex items-center justify-between">
                                 <span className="h-1.5 w-16 rounded-full bg-[var(--surface-muted)]" />
-                                <span className="font-mono-nums text-[10px] text-[var(--accent-text)]">05:00</span>
+                                <span className="h-1.5 w-8 rounded-full bg-[var(--accent)]/60" />
                               </div>
                             </div>
                           </div>
@@ -771,7 +790,7 @@ export default function StudyWorkbench() {
                           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
                             Connected timeline with built-in countdown timers for every step.
                           </p>
-                        </div>
+                        </button>
                       </div>
                     </div>
 
@@ -781,10 +800,10 @@ export default function StudyWorkbench() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => handleLoadSample(SAMPLE_NOTES[0], false)}
+                        onClick={openPhotoUploader}
                         className="text-xs font-semibold text-[var(--accent-text)] underline-offset-4 hover:underline"
                       >
-                        Load AP Biology sample
+                        Upload a textbook photo
                       </button>
                     </div>
                   </div>

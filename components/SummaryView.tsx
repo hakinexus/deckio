@@ -102,45 +102,60 @@ export default function SummaryView({ kit }: SummaryViewProps) {
       </div>
 
       {/* Takeaway Sheet */}
-      <ol className="flex flex-col gap-2.5">
-        {displayedTakeaways.map(({ text, index }) => {
-          const isPinned = pinnedIndices.includes(index);
-          return (
-            <li
-              key={index}
-              className={`group flex items-start gap-3.5 rounded-2xl border p-4 transition-colors duration-150 ${
-                isPinned
-                  ? 'border-[var(--amber)]/50 bg-[var(--amber-soft)]/50'
-                  : 'border-[var(--border)] bg-[var(--canvas)]/70 hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <span className="font-mono-nums flex h-6 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent-text)]">
-                0{index + 1}
-              </span>
-              <p className="flex-1 text-[14.5px] leading-relaxed text-[var(--ink)]">
-                {text}
-              </p>
-              <button
-                type="button"
-                onClick={() => togglePin(index)}
-                aria-pressed={isPinned}
-                aria-label={isPinned ? `Unpin takeaway ${index + 1}` : `Pin takeaway ${index + 1} for review`}
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+      {filterPinned && displayedTakeaways.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--canvas)]/60 px-5 py-8 text-center">
+          <p className="text-sm font-medium text-[var(--ink-secondary)]">
+            No pinned takeaways left.
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilterPinned(false)}
+            className="text-xs font-semibold text-[var(--accent-text)] underline-offset-4 hover:underline"
+          >
+            Show all takeaways
+          </button>
+        </div>
+      ) : (
+        <ol className="flex flex-col gap-2.5">
+          {displayedTakeaways.map(({ text, index }) => {
+            const isPinned = pinnedIndices.includes(index);
+            return (
+              <li
+                key={index}
+                className={`group flex items-start gap-3.5 rounded-2xl border p-4 transition-colors duration-150 ${
                   isPinned
-                    ? 'text-[var(--amber)]'
-                    : 'text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]'
+                    ? 'border-[var(--amber)]/50 bg-[var(--amber-soft)]/50'
+                    : 'border-[var(--border)] bg-[var(--canvas)]/70 hover:border-[var(--border-strong)]'
                 }`}
               >
-                <Star
-                  className="h-4 w-4"
-                  fill={isPinned ? 'currentColor' : 'none'}
-                  strokeWidth={2}
-                />
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+                <span className="font-mono-nums flex h-6 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent-text)]">
+                  0{index + 1}
+                </span>
+                <p className="flex-1 text-[14.5px] leading-relaxed text-[var(--ink)]">
+                  {text}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => togglePin(index)}
+                  aria-pressed={isPinned}
+                  aria-label={isPinned ? `Unpin takeaway ${index + 1}` : `Pin takeaway ${index + 1} for review`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    isPinned
+                      ? 'text-[var(--amber)]'
+                      : 'text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <Star
+                    className="h-4 w-4"
+                    fill={isPinned ? 'currentColor' : 'none'}
+                    strokeWidth={2}
+                  />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
       {/* Key Terms Glossary */}
       {kit.keyTerms.length > 0 && (

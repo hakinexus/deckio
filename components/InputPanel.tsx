@@ -12,7 +12,6 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { SAMPLE_NOTES, type SampleNoteSet } from '@/lib/sample-notes';
 import type { InputMode, UploadedImagePayload } from '@/lib/study-types';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
@@ -31,8 +30,6 @@ interface InputPanelProps {
   imagePreviewUrl: string | null;
   onImageSelected: (payload: UploadedImagePayload, previewUrl: string) => void;
   onImageClear: () => void;
-  selectedSampleId: SampleNoteSet['id'] | null;
-  onLoadSample: (sample: SampleNoteSet) => void;
   onClearAll: () => void;
   onGenerate: () => void;
   isLoading: boolean;
@@ -50,8 +47,6 @@ export default function InputPanel({
   imagePreviewUrl,
   onImageSelected,
   onImageClear,
-  selectedSampleId,
-  onLoadSample,
   onClearAll,
   onGenerate,
   isLoading,
@@ -269,8 +264,8 @@ export default function InputPanel({
               onKeyDown={handleKeyDown}
               placeholder="Paste messy lecture notes, bullet fragments, formulas, or textbook excerpts..."
               maxLength={MAX_NOTES_LENGTH}
-              rows={9}
-              className={`min-h-[210px] w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] transition-colors duration-150 focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-ring)] focus:outline-none sm:min-h-[246px] ${
+              rows={11}
+              className={`min-h-[248px] w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-3.5 text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/85 transition-all duration-150 focus:border-[var(--accent)] focus:bg-[var(--surface-elevated)] focus:shadow-[0_0_0_3px_var(--accent-ring)] focus:outline-none sm:min-h-[288px] ${
                 ruledLines ? 'notebook-lines' : 'leading-relaxed'
               }`}
             />
@@ -310,10 +305,10 @@ export default function InputPanel({
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
-                className={`relative flex min-h-[208px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed px-5 py-8 text-center transition-colors duration-150 ${
+                className={`relative flex min-h-[248px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed px-5 py-8 text-center transition-colors duration-150 sm:min-h-[268px] ${
                   isDragging
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                    : 'border-[var(--border-strong)] bg-[var(--canvas)]'
+                    : 'border-[var(--border-strong)] bg-[var(--canvas)] hover:border-[var(--accent)]/60'
                 }`}
               >
                 {/* Scanner viewfinder corners */}
@@ -400,55 +395,6 @@ export default function InputPanel({
           </div>
         )}
 
-        {/* Quick Sample Note Cards */}
-        <div className="border-t border-[var(--border)] pt-3.5">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
-              Try Sample Notes
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                const idx = SAMPLE_NOTES.findIndex((s) => s.id === selectedSampleId);
-                onLoadSample(SAMPLE_NOTES[(idx + 1) % SAMPLE_NOTES.length]);
-              }}
-              disabled={isLoading}
-              className="text-[11px] font-semibold text-[var(--accent-text)] underline-offset-4 hover:underline disabled:opacity-50"
-            >
-              Load random sample
-            </button>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {SAMPLE_NOTES.map((sample) => {
-              const active = selectedSampleId === sample.id && mode === 'text';
-              return (
-                <button
-                  key={sample.id}
-                  type="button"
-                  onClick={() => onLoadSample(sample)}
-                  disabled={isLoading}
-                  className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-2.5 py-2 text-left transition-all duration-150 disabled:opacity-50 ${
-                    active
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--border)] bg-[var(--canvas)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
-                  }`}
-                >
-                  <span
-                    className={`w-full truncate text-xs font-semibold ${
-                      active ? 'text-[var(--accent-text)]' : 'text-[var(--ink)]'
-                    }`}
-                  >
-                    {sample.label}
-                  </span>
-                  <span className="mt-0.5 w-full truncate text-[10px] text-[var(--ink-muted)]">
-                    {sample.shortDesc}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Inline Validation */}
         {validationError && (
           <div
@@ -465,7 +411,7 @@ export default function InputPanel({
           type="button"
           onClick={onGenerate}
           disabled={isLoading}
-          className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-ink)] shadow-sm transition-all duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-80"
+          className="group flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-ink)] shadow-[0_1px_0_rgba(255,255,255,0.2)_inset,0_6px_16px_-8px_rgba(146,64,14,0.55)] transition-all duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-80"
         >
           {isLoading ? (
             <>
@@ -475,7 +421,7 @@ export default function InputPanel({
           ) : (
             <>
               <span>Generate Study Kit</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
             </>
           )}
         </button>

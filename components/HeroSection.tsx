@@ -1,184 +1,181 @@
 'use client';
 
-import { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowDownRight, BookMarked, Check, RotateCw } from 'lucide-react';
+import {
+  ArrowDownRight,
+  BookMarked,
+  HelpCircle,
+  ImagePlus,
+  Layers,
+  ListChecks,
+} from 'lucide-react';
+import type { StudyTab } from '@/lib/study-types';
 
 interface HeroSectionProps {
   onStartTyping: () => void;
-  onTryBiologySample: () => void;
+  onUploadPhoto: () => void;
+  activeTab: StudyTab;
+  onSelectSection: (tab: StudyTab) => void;
 }
+
+const KIT_MODULES: Array<{
+  id: StudyTab;
+  index: string;
+  title: string;
+  detail: string;
+  icon: typeof BookMarked;
+}> = [
+  {
+    id: 'summary',
+    index: '01',
+    title: 'Summary Sheet',
+    detail: 'Key takeaways & glossary',
+    icon: BookMarked,
+  },
+  {
+    id: 'flashcards',
+    index: '02',
+    title: '5 Flip Flashcards',
+    detail: '3D active recall deck',
+    icon: Layers,
+  },
+  {
+    id: 'quiz',
+    index: '03',
+    title: 'Scored Quiz',
+    detail: '5 MCQs with explanations',
+    icon: HelpCircle,
+  },
+  {
+    id: 'plan',
+    index: '04',
+    title: 'Focus Plan',
+    detail: '3 timed study steps',
+    icon: ListChecks,
+  },
+];
 
 export default function HeroSection({
   onStartTyping,
-  onTryBiologySample,
+  onUploadPhoto,
+  activeTab,
+  onSelectSection,
 }: HeroSectionProps) {
-  const [previewFlipped, setPreviewFlipped] = useState(false);
-
   return (
     <section
       aria-label="StudySnap AI overview"
-      className="grid grid-cols-1 items-center gap-8 pb-8 pt-6 sm:pb-10 sm:pt-8 lg:grid-cols-12 lg:gap-10 lg:pb-12 lg:pt-10"
+      className="grid grid-cols-1 items-center gap-8 pb-8 pt-7 sm:pb-10 sm:pt-9 lg:grid-cols-12 lg:gap-12 lg:pb-12 lg:pt-11"
     >
-      {/* Left: Commanding Typographic Hero */}
+      {/* Left: Commanding Editorial Hero */}
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
         className="lg:col-span-7"
       >
-        <h1 className="text-balance font-display text-[clamp(2.35rem,4.9vw,4.1rem)] font-bold leading-[1.03] tracking-[-0.035em] text-[var(--ink)]">
+        <h1 className="text-balance font-display text-[clamp(2.4rem,5vw,4.15rem)] font-bold leading-[1.03] tracking-[-0.036em] text-[var(--ink)]">
           Messy notes in.
           <span className="block text-[var(--accent-text)]">Exam mastery out.</span>
         </h1>
 
         <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[var(--ink-secondary)] sm:text-[17px]">
-          Drop in chaotic lecture scraps or snap a textbook page. Get a concise summary, 5 flip flashcards, a scored quiz, and a timed 3-step plan in seconds.
+          Paste your lecture notes or upload a photo of a textbook page. Get a concise summary, five flip flashcards, a scored quiz, and a timed study plan built straight from your own material.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={onStartTyping}
-            className="flex min-h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--accent-ink)] shadow-sm transition-all duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.98]"
+            className="group flex min-h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--accent-ink)] shadow-sm transition-all duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.98]"
           >
-            <span>Open Study Desk</span>
-            <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
+            <span>Paste Your Notes</span>
+            <ArrowDownRight
+              className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:translate-y-0.5"
+              aria-hidden="true"
+            />
           </button>
 
           <button
             type="button"
-            onClick={onTryBiologySample}
-            className="flex min-h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-5 py-3 text-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface-elevated)] active:scale-[0.98]"
+            onClick={onUploadPhoto}
+            className="flex min-h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-5 py-3 text-sm font-semibold text-[var(--ink)] shadow-xs transition-colors duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface-elevated)] active:scale-[0.98]"
           >
-            <span>Try AP Biology Sample</span>
+            <ImagePlus className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
+            <span>Upload a Photo</span>
           </button>
         </div>
 
-        <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ink-muted)]">
-          <span>Summary</span>
+        <p className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[var(--ink-muted)]">
+          <span>Your notes only</span>
           <span aria-hidden="true">·</span>
-          <span>5 Flashcards</span>
+          <span>No login</span>
           <span aria-hidden="true">·</span>
-          <span>Scored Quiz</span>
-          <span aria-hidden="true">·</span>
-          <span>3-Step Focus Plan</span>
-          <span aria-hidden="true">·</span>
-          <span>No login needed</span>
+          <span>Saved locally</span>
         </p>
       </motion.div>
 
-      {/* Right: Interactive Layered Studio Preview */}
+      {/* Right: Interactive Archival Index Card Grid (zero mock data) */}
       <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.65, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-        className="relative hidden sm:block lg:col-span-5"
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.58, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+        className="hidden sm:block lg:col-span-5"
       >
-        <div className="relative mx-auto max-w-[420px] pb-5 pt-2 lg:ml-auto lg:mr-0">
-          {/* Subtle back summary sheet */}
+        <div className="relative mx-auto max-w-[440px] lg:ml-auto lg:mr-0">
           <div
             aria-hidden="true"
-            className="studio-card absolute -top-2 right-2 w-[78%] rotate-[2.5deg] rounded-2xl p-4 opacity-75"
-          >
-            <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--accent-text)]">
-              <BookMarked className="h-3.5 w-3.5" />
-              <span>Summary Sheet</span>
+            className="pointer-events-none absolute -inset-2 rounded-[28px] border border-[var(--border)]/70 bg-[var(--surface-subtle)]/45 rotate-[1.4deg]"
+          />
+          <div className="studio-card relative rounded-3xl p-4 sm:p-5">
+            <div className="mb-3.5 flex items-center justify-between border-b border-[var(--border)] pb-3">
+              <span className="font-display text-sm font-semibold text-[var(--ink)]">
+                Inside every study kit
+              </span>
+              <span className="font-mono-nums text-[11px] font-medium text-[var(--ink-muted)]">
+                4 tools
+              </span>
             </div>
-            <div className="mt-2.5 space-y-2">
-              <div className="h-2 w-full rounded-full bg-[var(--surface-muted)]" />
-              <div className="h-2 w-5/6 rounded-full bg-[var(--surface-muted)]" />
-              <div className="h-2 w-2/3 rounded-full bg-[var(--surface-subtle)]" />
-            </div>
-          </div>
 
-          {/* Interactive mini flip flashcard */}
-          <div className="flashcard-perspective relative z-10 mt-10 h-[196px] w-full">
-            <button
-              type="button"
-              onClick={() => setPreviewFlipped((prev) => !prev)}
-              aria-pressed={previewFlipped}
-              aria-label={
-                previewFlipped
-                  ? 'Interactive preview card showing answer. Click to flip back.'
-                  : 'Interactive preview flashcard. Click to flip and preview the interaction.'
-              }
-              className="h-full w-full rounded-2xl text-left focus-visible:outline-offset-4"
-            >
-              <div className={`flashcard-inner ${previewFlipped ? 'is-flipped' : ''}`}>
-                <div className="flashcard-face studio-card card-dot-texture flex flex-col justify-between rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-[11px] font-semibold">
-                    <span className="text-[var(--accent-text)]">Flashcard Preview</span>
-                    <span className="font-mono-nums text-[var(--ink-muted)]">1 / 5</span>
-                  </div>
-                  <p className="font-display text-lg font-semibold leading-snug text-[var(--ink)]">
-                    Which stage of cellular respiration produces the most ATP?
-                  </p>
-                  <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
-                    <span>Click to test the flip</span>
-                    <span className="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)]">
-                      <RotateCw className="h-3 w-3" aria-hidden="true" />
-                      Flip
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flashcard-face flashcard-back flex flex-col justify-between rounded-2xl border border-[var(--accent)] bg-[var(--accent-soft)] p-5 shadow-lg">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--accent-text)]">
-                    <span>Answer</span>
-                    <span className="inline-flex items-center gap-1 text-[var(--success)]">
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                      Active recall
-                    </span>
-                  </div>
-                  <p className="text-sm font-medium leading-relaxed text-[var(--ink)]">
-                    Oxidative phosphorylation (electron transport chain + chemiosmosis) generates about 26 to 28 ATP.
-                  </p>
-                  <div className="flex justify-end text-[11px] font-medium text-[var(--accent-text)]">
-                    Click to flip back
-                  </div>
-                </div>
-              </div>
-            </button>
-          </div>
-
-          {/* Floating mini quiz mastery badge card */}
-          <div
-            aria-hidden="true"
-            className="studio-float relative z-20 -mt-1.5 ml-auto mr-3 flex w-fit items-center gap-3 rounded-xl px-3.5 py-2.5"
-          >
-            <svg width="36" height="36" viewBox="0 0 36 36" className="-rotate-90">
-              <circle
-                cx="18"
-                cy="18"
-                r="14"
-                fill="none"
-                stroke="var(--surface-muted)"
-                strokeWidth="3.5"
-              />
-              <circle
-                cx="18"
-                cy="18"
-                r="14"
-                fill="none"
-                stroke="var(--success)"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                strokeDasharray="87.96"
-                strokeDashoffset="17.59"
-              />
-            </svg>
-            <div className="pr-1">
-              <p className="font-mono-nums text-xs font-semibold text-[var(--ink)]">
-                4 / 5 · 80%
-              </p>
-              <p className="text-[11px] text-[var(--ink-muted)]">Instant quiz score</p>
+            <div className="grid grid-cols-2 gap-2.5">
+              {KIT_MODULES.map((mod) => {
+                const Icon = mod.icon;
+                const isSelected = activeTab === mod.id;
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => onSelectSection(mod.id)}
+                    className={`group flex flex-col items-start rounded-2xl border p-3.5 text-left transition-all duration-150 active:scale-[0.98] ${
+                      isSelected
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]/70 shadow-xs'
+                        : 'border-[var(--border)] bg-[var(--canvas)]/70 hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <span
+                        className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
+                          isSelected
+                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'bg-[var(--surface-subtle)] text-[var(--accent-text)] group-hover:bg-[var(--accent-soft)]'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="font-mono-nums text-[11px] font-medium text-[var(--ink-muted)]">
+                        {mod.index}
+                      </span>
+                    </div>
+                    <p className="mt-3 font-display text-[13.5px] font-semibold leading-tight text-[var(--ink)]">
+                      {mod.title}
+                    </p>
+                    <p className="mt-1 text-[11.5px] leading-snug text-[var(--ink-muted)]">
+                      {mod.detail}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
-
-          <p className="mt-2.5 text-right text-[11px] text-[var(--ink-muted)]">
-            Interactive preview — real kits build below from your notes
-          </p>
         </div>
       </motion.div>
     </section>

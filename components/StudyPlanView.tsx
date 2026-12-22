@@ -198,7 +198,7 @@ export default function StudyPlanView({
                           ? `Pause timer for step ${step.stepNumber}`
                           : `Start timer for step ${step.stepNumber}`
                       }
-                      className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                         timerActive
                           ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
                           : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]'
@@ -215,9 +215,9 @@ export default function StudyPlanView({
                         type="button"
                         onClick={() => handleResetTimer(step)}
                         aria-label={`Reset timer for step ${step.stepNumber}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
                       >
-                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </div>

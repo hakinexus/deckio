@@ -227,15 +227,19 @@ export default function QuizView({
           </span>
         </div>
 
-        <div className="grid grid-cols-5 gap-2" aria-label="Quiz progress">
+        <div className="grid grid-cols-5 gap-2" role="group" aria-label="Quiz progress">
           {questions.map((q, idx) => {
             const ans = answers[q.id];
             const answered = typeof ans === 'number';
             const right = answered && ans === q.correctIndex;
             const active = idx === currentIdx;
             return (
-              <div
+              <button
                 key={q.id}
+                type="button"
+                onClick={() => setCurrentIdx(idx)}
+                aria-label={`Jump to question ${idx + 1}${answered ? (right ? ' (correct)' : ' (missed)') : ''}`}
+                aria-current={active ? 'true' : undefined}
                 className={`h-2 rounded-full transition-colors duration-200 ${
                   answered
                     ? right
@@ -243,7 +247,7 @@ export default function QuizView({
                       : 'bg-[var(--danger)]'
                     : active
                     ? 'bg-[var(--accent)]'
-                    : 'bg-[var(--surface-muted)]'
+                    : 'bg-[var(--surface-muted)] hover:bg-[var(--border-strong)]'
                 }`}
               />
             );

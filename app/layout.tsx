@@ -45,8 +45,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      data-theme="obsidian"
-      className={`dark ${bricolage.variable} ${jakarta.variable} ${ibmMono.variable}`}
+      data-theme="paper"
+      className={`${bricolage.variable} ${jakarta.variable} ${ibmMono.variable}`}
       suppressHydrationWarning
     >
       <body className="studio-backdrop min-h-screen antialiased" suppressHydrationWarning>

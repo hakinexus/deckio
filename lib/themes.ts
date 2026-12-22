@@ -13,14 +13,14 @@ export interface ThemeMeta {
 
 export const THEMES: ThemeMeta[] = [
   {
-    id: 'obsidian',
-    name: 'Obsidian',
-    tagline: 'Deep midnight focus',
-    isDark: true,
-    swatchCanvas: '#07090F',
-    swatchSurface: '#111624',
-    swatchAccent: '#6366F1',
-    swatchInk: '#EEF1F7',
+    id: 'paper',
+    name: 'Warm Paper',
+    tagline: 'Archival library desk',
+    isDark: false,
+    swatchCanvas: '#F5F0E6',
+    swatchSurface: '#FCF9F3',
+    swatchAccent: '#B45309',
+    swatchInk: '#1D1812',
   },
   {
     id: 'studio',
@@ -33,14 +33,14 @@ export const THEMES: ThemeMeta[] = [
     swatchInk: '#0F1320',
   },
   {
-    id: 'paper',
-    name: 'Warm Paper',
-    tagline: 'Archival library desk',
-    isDark: false,
-    swatchCanvas: '#F5F0E6',
-    swatchSurface: '#FCF9F3',
-    swatchAccent: '#B45309',
-    swatchInk: '#1D1812',
+    id: 'obsidian',
+    name: 'Obsidian',
+    tagline: 'Deep midnight focus',
+    isDark: true,
+    swatchCanvas: '#07090F',
+    swatchSurface: '#111624',
+    swatchAccent: '#6366F1',
+    swatchInk: '#EEF1F7',
   },
   {
     id: 'forest',
@@ -54,7 +54,7 @@ export const THEMES: ThemeMeta[] = [
   },
 ];
 
-export const DEFAULT_THEME: ThemeId = 'obsidian';
+export const DEFAULT_THEME: ThemeId = 'paper';
 
 export function getThemeMeta(id: string | null | undefined): ThemeMeta {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];

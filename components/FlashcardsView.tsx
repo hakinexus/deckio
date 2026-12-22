@@ -50,6 +50,12 @@ export default function FlashcardsView({
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       goRelative(-1);
+    } else if (
+      event.key === ' ' &&
+      !(event.target instanceof HTMLButtonElement)
+    ) {
+      event.preventDefault();
+      setIsFlipped((prev) => !prev);
     }
   }
 
@@ -211,30 +217,47 @@ export default function FlashcardsView({
       </div>
 
       {/* Card Index Selector */}
-      <div className="grid grid-cols-5 gap-2" role="group" aria-label="Jump to flashcard">
-        {deck.map((card, idx) => {
-          const active = idx === currentIndex;
-          const known = knownIds.includes(card.id);
-          return (
-            <button
-              key={card.id}
-              type="button"
-              onClick={() => {
-                setIsFlipped(false);
-                setCurrentIndex(idx);
-              }}
-              aria-label={`Go to card ${idx + 1}${known ? ' (known)' : ''}`}
-              aria-current={active ? 'true' : undefined}
-              className={`h-2 rounded-full transition-all duration-200 ${
-                active
-                  ? 'bg-[var(--accent)]'
-                  : known
-                  ? 'bg-[var(--success)]'
-                  : 'bg-[var(--surface-muted)] hover:bg-[var(--border-strong)]'
-              }`}
-            />
-          );
-        })}
+      <div className="flex flex-col gap-2.5">
+        <div className="grid grid-cols-5 gap-2" role="group" aria-label="Jump to flashcard">
+          {deck.map((card, idx) => {
+            const active = idx === currentIndex;
+            const known = knownIds.includes(card.id);
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => {
+                  setIsFlipped(false);
+                  setCurrentIndex(idx);
+                }}
+                aria-label={`Go to card ${idx + 1}${known ? ' (known)' : ''}`}
+                aria-current={active ? 'true' : undefined}
+                className={`h-2 rounded-full transition-all duration-200 ${
+                  active
+                    ? 'bg-[var(--accent)]'
+                    : known
+                    ? 'bg-[var(--success)]'
+                    : 'bg-[var(--surface-muted)] hover:bg-[var(--border-strong)]'
+                }`}
+              />
+            );
+          })}
+        </div>
+
+        <p className="hidden text-center text-[11px] text-[var(--ink-muted)] sm:block">
+          Keys:{' '}
+          <kbd className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px]">
+            ←
+          </kbd>{' '}
+          <kbd className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px]">
+            →
+          </kbd>{' '}
+          navigate ·{' '}
+          <kbd className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px]">
+            Space
+          </kbd>{' '}
+          flip
+        </p>
       </div>
 
       {allMastered && (
