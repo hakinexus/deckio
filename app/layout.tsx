@@ -25,18 +25,18 @@ const ibmMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'StudySnap AI — Turn Notes Into Summaries, Flashcards & Quizzes',
+  title: 'Deckio — Turn Notes Into Summaries, Flashcards & Quizzes',
   description:
     'Convert messy class notes or textbook photos into concise summaries, interactive flip flashcards, scored multiple-choice quizzes, and bite-sized 3-step study plans.',
   openGraph: {
-    title: 'StudySnap AI — Turn Notes Into Summaries, Flashcards & Quizzes',
+    title: 'Deckio — Turn Notes Into Summaries, Flashcards & Quizzes',
     description:
       'Convert messy class notes or textbook photos into concise summaries, interactive flip flashcards, scored multiple-choice quizzes, and bite-sized 3-step study plans.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'StudySnap AI — Turn Notes Into Summaries, Flashcards & Quizzes',
+    title: 'Deckio — Turn Notes Into Summaries, Flashcards & Quizzes',
     description:
       'Convert messy class notes or textbook photos into concise summaries, interactive flip flashcards, scored multiple-choice quizzes, and bite-sized 3-step study plans.',
   },

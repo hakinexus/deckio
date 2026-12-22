@@ -344,7 +344,7 @@ test('formatFileSize formats bytes, kilobytes, and megabytes cleanly', () => {
 });
 
 test('validateUploadedPdf validates MIME, base64, and PDF magic header', () => {
-  const validBase64 = Buffer.from('%PDF-1.4\n%StudySnap test\n').toString('base64');
+  const validBase64 = Buffer.from('%PDF-1.4\n%Deckio test\n').toString('base64');
   const ok = validateUploadedPdf({
     mimeType: 'application/pdf',
     base64: validBase64,

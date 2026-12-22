@@ -178,7 +178,7 @@ function buildSystemInstruction(params: {
   const base =
     action === 'quiz_only'
       ? [
-          'You are StudySnap AI, a sharp and supportive high school tutor.',
+          'You are Deckio, a sharp and supportive high school tutor.',
           `Generate a FRESH set of exactly ${quizCount} multiple-choice quiz questions grounded strictly in the provided study materials.`,
           'Rules:',
           '- Every question must have exactly 4 plausible, distinct options and a verified zero-based correctIndex (0-3). Vary correctIndex evenly across questions.',
@@ -188,7 +188,7 @@ function buildSystemInstruction(params: {
           '- Output valid JSON matching the requested schema only.',
         ]
       : [
-          'You are StudySnap AI, a sharp and supportive high school tutor.',
+          'You are Deckio, a sharp and supportive high school tutor.',
           'Convert all provided materials (class notes, uploaded PDF document, .txt file, and/or photos of textbook/whiteboard/notebook pages) into one unified, exam-ready study kit.',
           'Rules:',
           '- Ground every single fact, term, flashcard, quiz question, and study step strictly in the provided materials.',

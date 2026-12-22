@@ -1,6 +1,6 @@
-# StudySnap AI
+# Deckio
 
-StudySnap AI turns messy high school class notes or photos of handwritten/textbook pages into a structured, exam-ready study kit powered by **Gemini** (`@google/genai`).
+Deckio turns messy high school class notes or photos of handwritten/textbook pages into a structured, exam-ready study kit powered by **Gemini** (`@google/genai`).
 
 No login, no database, and zero setup beyond a single API key.
 

@@ -62,7 +62,7 @@ export default function Header({
           >
             <BookOpenCheck className="h-[17px] w-[17px]" strokeWidth={2.25} />
           </span>
-          <span>StudySnap AI</span>
+          <span>Deckio</span>
         </a>
 
         {/* Zone 2: Floating spring-pill nav */}

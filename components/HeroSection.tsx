@@ -63,7 +63,7 @@ export default function HeroSection({
 }: HeroSectionProps) {
   return (
     <section
-      aria-label="StudySnap AI overview"
+      aria-label="Deckio overview"
       className="grid grid-cols-1 items-center gap-8 pb-8 pt-7 sm:pb-10 sm:pt-9 lg:grid-cols-12 lg:gap-12 lg:pb-12 lg:pt-11"
     >
       {/* Left: Commanding Editorial Hero */}

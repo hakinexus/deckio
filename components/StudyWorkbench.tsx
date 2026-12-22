@@ -54,15 +54,17 @@ import {
   validateTextNotes,
 } from '@/lib/study-utils';
 
-const THEME_STORAGE_KEY = 'studysnap-theme-v3';
-const HISTORY_STORAGE_KEY = 'studysnap-history-v1';
+const THEME_STORAGE_KEY = 'deckio-theme-v1';
+const HISTORY_STORAGE_KEY = 'deckio-history-v1';
 
 const themeListeners = new Set<() => void>();
 
 function readClientTheme(): ThemeId {
   if (typeof window === 'undefined') return DEFAULT_THEME;
   try {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const saved =
+      window.localStorage.getItem(THEME_STORAGE_KEY) ||
+      window.localStorage.getItem('studysnap-theme-v3');
     if (saved === 'obsidian' || saved === 'studio' || saved === 'paper' || saved === 'forest') {
       return saved;
     }
@@ -97,7 +99,9 @@ let historyCacheParsed: SavedStudySession[] = [];
 function readHistory(): SavedStudySession[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(HISTORY_STORAGE_KEY) ||
+      window.localStorage.getItem('studysnap-history-v1');
     if (raw === historyCacheRaw) return historyCacheParsed;
     historyCacheRaw = raw;
     if (!raw) {
@@ -338,7 +342,7 @@ export default function StudyWorkbench() {
       .replace(/^-|-$/g, '')
       .slice(0, 48);
     link.href = url;
-    link.download = `${safeName || 'studysnap-kit'}.md`;
+    link.download = `${safeName || 'deckio-kit'}.md`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -445,7 +449,7 @@ export default function StudyWorkbench() {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       if (controller.signal.aborted) return;
       setQuizRegenError(
-        'Could not reach the StudySnap AI server. Check your connection and try again.'
+        'Could not reach the Deckio server. Check your connection and try again.'
       );
     } finally {
       if (quizAbortRef.current === controller) {
@@ -636,7 +640,7 @@ export default function StudyWorkbench() {
         return;
       }
       setApiError(
-        'Could not reach the StudySnap AI server. Check your connection and try again.'
+        'Could not reach the Deckio server. Check your connection and try again.'
       );
     } finally {
       if (abortRef.current === controller) {
@@ -1221,7 +1225,7 @@ export default function StudyWorkbench() {
         <footer className="border-t border-[var(--border)]">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-[var(--ink-muted)] sm:px-6 lg:px-8">
             <span className="font-medium text-[var(--ink-secondary)]">
-              StudySnap AI
+              Deckio
             </span>
             <span className="flex flex-wrap items-center gap-2">
               <span>4 studio themes</span>
