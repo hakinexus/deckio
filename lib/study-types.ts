@@ -23,6 +23,16 @@ export interface StudyPlanStep {
 
 export type StudyMode = 'balanced' | 'exam' | 'simple';
 
+export type ThinkingChoice = 'low' | 'medium' | 'high';
+
+export type ApiThinkingLevel = 'medium' | 'high' | 'xhigh';
+
+export interface GroundingSource {
+  url: string;
+  title: string;
+  hostname: string;
+}
+
 export interface StudyKit {
   title: string;
   subject: string;
@@ -31,6 +41,9 @@ export interface StudyKit {
   flashcards: Flashcard[];
   quiz: QuizQuestion[];
   studyPlan: StudyPlanStep[];
+  sources?: GroundingSource[];
+  thinkingChoice?: ThinkingChoice;
+  webSearchUsed?: boolean;
 }
 
 export interface SavedStudySession {
@@ -54,4 +67,6 @@ export interface StudyApiRequest {
   notes?: string;
   image?: UploadedImagePayload;
   studyMode?: StudyMode;
+  thinkingChoice?: ThinkingChoice;
+  useWebSearch?: boolean;
 }

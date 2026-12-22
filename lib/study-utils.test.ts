@@ -5,10 +5,14 @@ import {
   countWords,
   estimateBase64Bytes,
   estimateReadMinutes,
+  extractJsonText,
   formatCountdown,
   formatStudyKitAsMarkdown,
+  mapThinkingChoiceToApiLevel,
   normalizeStudyMode,
+  normalizeThinkingChoice,
   parseAndValidateStudyKit,
+  sanitizeGroundingSources,
   shuffleItems,
   stepIndex,
   upsertSavedSession,
@@ -217,4 +221,56 @@ test('upsertSavedSession deduplicates by id, prepends newest, and respects limit
 
   list = upsertSavedSession(list, s1Updated, 2);
   assert.deepEqual(list.map((s) => s.id), ['a', 'c']);
+});
+
+test('normalizeThinkingChoice and mapThinkingChoiceToApiLevel enforce exact requested mapping', () => {
+  assert.equal(normalizeThinkingChoice('low'), 'low');
+  assert.equal(normalizeThinkingChoice('medium'), 'medium');
+  assert.equal(normalizeThinkingChoice('high'), 'high');
+  assert.equal(normalizeThinkingChoice('invalid'), 'medium');
+  assert.equal(normalizeThinkingChoice(undefined), 'medium');
+
+  assert.equal(mapThinkingChoiceToApiLevel('low'), 'medium');
+  assert.equal(mapThinkingChoiceToApiLevel('medium'), 'high');
+  assert.equal(mapThinkingChoiceToApiLevel('high'), 'xhigh');
+});
+
+test('sanitizeGroundingSources deduplicates, strips unsafe protocols, and sets fallback titles', () => {
+  const result = sanitizeGroundingSources([
+    { url: 'https://www.nasa.gov/mission', title: 'NASA Mission' },
+    { url: 'https://www.nasa.gov/mission', title: 'Duplicate NASA' },
+    { url: 'javascript:alert(1)', title: 'Unsafe' },
+    { url: 'data:text/html,hi', title: 'Data URL' },
+    { url: 'https://example.org/study', title: '  ' },
+    { url: 'not-a-url', title: 'Broken' },
+  ]);
+
+  assert.equal(result.length, 2);
+  assert.deepEqual(result[0], {
+    url: 'https://www.nasa.gov/mission',
+    title: 'NASA Mission',
+    hostname: 'nasa.gov',
+  });
+  assert.deepEqual(result[1], {
+    url: 'https://example.org/study',
+    title: 'example.org',
+    hostname: 'example.org',
+  });
+});
+
+test('extractJsonText unwraps markdown json fences cleanly', () => {
+  assert.equal(extractJsonText('```json\n{"ok":true}\n```'), '{"ok":true}');
+  assert.equal(extractJsonText('{"ok":true}'), '{"ok":true}');
+});
+
+test('formatStudyKitAsMarkdown appends Sources section when grounded sources exist', () => {
+  const kit = parseAndValidateStudyKit(VALID_SAMPLE_KIT);
+  const md = formatStudyKitAsMarkdown({
+    ...kit,
+    sources: [
+      { url: 'https://example.edu/bio', title: 'Bio Reference', hostname: 'example.edu' },
+    ],
+  });
+  assert.match(md, /## Sources/);
+  assert.match(md, /\[Bio Reference\]\(https:\/\/example\.edu\/bio\)/);
 });

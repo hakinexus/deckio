@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, Search, Star } from 'lucide-react';
+import { Check, Copy, ExternalLink, Globe, Search, Star } from 'lucide-react';
 import type { StudyKit } from '@/lib/study-types';
 
 interface SummaryViewProps {
@@ -207,6 +207,47 @@ export default function SummaryView({ kit }: SummaryViewProps) {
               ))}
             </dl>
           )}
+        </div>
+      )}
+
+      {/* Grounded Live Web Sources */}
+      {kit.sources && kit.sources.length > 0 && (
+        <div className="border-t border-[var(--border)] pt-5">
+          <div className="mb-3 flex items-center gap-2">
+            <Globe className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+            <h4 className="font-display text-sm font-semibold text-[var(--ink)]">
+              Live Web Sources
+            </h4>
+            <span className="font-mono-nums text-xs text-[var(--ink-muted)]">
+              {kit.sources.length}
+            </span>
+          </div>
+
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {kit.sources.map((source) => (
+              <li key={source.url}>
+                <a
+                  href={source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-start justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--canvas)]/65 px-3 py-2.5 transition-colors hover:border-[var(--accent)]/60 hover:bg-[var(--accent-soft)]/35"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--accent-text)]">
+                      {source.title}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
+                      {source.hostname}
+                    </p>
+                  </div>
+                  <ExternalLink
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-colors group-hover:text-[var(--accent-text)]"
+                    aria-hidden="true"
+                  />
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

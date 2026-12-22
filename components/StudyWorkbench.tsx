@@ -33,6 +33,7 @@ import type {
   StudyKit,
   StudyMode,
   StudyTab,
+  ThinkingChoice,
   UploadedImagePayload,
 } from '@/lib/study-types';
 import {
@@ -164,6 +165,8 @@ export default function StudyWorkbench() {
 
   const [mode, setMode] = useState<InputMode>('text');
   const [studyMode, setStudyMode] = useState<StudyMode>('balanced');
+  const [thinkingChoice, setThinkingChoice] = useState<ThinkingChoice>('medium');
+  const [useWebSearch, setUseWebSearch] = useState(false);
   const [notes, setNotes] = useState('');
   const [image, setImage] = useState<UploadedImagePayload | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
@@ -319,8 +322,19 @@ export default function StudyWorkbench() {
     try {
       const payload =
         mode === 'image' && image
-          ? { image, notes: notes.trim() || undefined, studyMode }
-          : { notes: notes.trim(), studyMode };
+          ? {
+              image,
+              notes: notes.trim() || undefined,
+              studyMode,
+              thinkingChoice,
+              useWebSearch,
+            }
+          : {
+              notes: notes.trim(),
+              studyMode,
+              thinkingChoice,
+              useWebSearch,
+            };
 
       const response = await fetch('/api/study', {
         method: 'POST',
@@ -532,6 +546,10 @@ export default function StudyWorkbench() {
                 isLoading={isLoading}
                 validationError={validationError}
                 onValidationError={setValidationError}
+                thinkingChoice={thinkingChoice}
+                onThinkingChoiceChange={setThinkingChoice}
+                useWebSearch={useWebSearch}
+                onUseWebSearchChange={setUseWebSearch}
                 textareaRef={textareaRef}
               />
             </div>
@@ -540,7 +558,7 @@ export default function StudyWorkbench() {
             <section
               ref={resultsSectionRef}
               aria-label="Study kit results"
-              className="studio-card flex min-h-[540px] scroll-mt-24 flex-col rounded-3xl lg:col-span-7"
+              className="studio-card flex min-h-[520px] scroll-mt-24 flex-col rounded-3xl lg:col-span-7 lg:min-h-[608px]"
             >
               {/* Header & Spring Tab Bar */}
               <div className="flex flex-col gap-3 border-b border-[var(--border)] px-4 pt-4 sm:px-6 sm:pt-5">
@@ -549,6 +567,10 @@ export default function StudyWorkbench() {
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-[var(--accent-text)]">
                         {studyKit.subject} · {studyMode}
+                        {studyKit.thinkingChoice ? ` · ${studyKit.thinkingChoice} thinking` : ''}
+                        {studyKit.sources && studyKit.sources.length > 0
+                          ? ` · ${studyKit.sources.length} web ${studyKit.sources.length === 1 ? 'source' : 'sources'}`
+                          : ''}
                       </p>
                       <h2 className="mt-0.5 text-balance font-display text-lg font-bold leading-snug text-[var(--ink)] sm:text-xl">
                         {studyKit.title}
@@ -628,7 +650,7 @@ export default function StudyWorkbench() {
                 className="flex flex-1 flex-col p-4 sm:p-6"
               >
                 {isLoading ? (
-                  <ResultsSkeleton activeTab={activeTab} />
+                  <ResultsSkeleton activeTab={activeTab} useWebSearch={useWebSearch} />
                 ) : apiError ? (
                   <div
                     role="alert"

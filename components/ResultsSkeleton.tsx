@@ -6,24 +6,27 @@ import type { StudyTab } from '@/lib/study-types';
 
 interface ResultsSkeletonProps {
   activeTab: StudyTab;
+  useWebSearch?: boolean;
 }
 
-const PIPELINE_STEPS = [
-  'Reading and cleaning your notes',
-  'Distilling key takeaways and terms',
-  'Writing 5 flashcards and quiz questions',
-  'Structuring your 3-step study plan',
-];
+export default function ResultsSkeleton({ activeTab, useWebSearch = false }: ResultsSkeletonProps) {
+  const pipelineSteps = [
+    'Reading and cleaning your notes',
+    useWebSearch
+      ? 'Searching live web sources for facts'
+      : 'Distilling key takeaways and terms',
+    'Writing 5 flashcards and quiz questions',
+    'Structuring your 3-step study plan',
+  ];
 
-export default function ResultsSkeleton({ activeTab }: ResultsSkeletonProps) {
   const [stepIdx, setStepIdx] = useState(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setStepIdx((prev) => (prev < PIPELINE_STEPS.length - 1 ? prev + 1 : prev));
+      setStepIdx((prev) => (prev < pipelineSteps.length - 1 ? prev + 1 : prev));
     }, 2400);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [pipelineSteps.length]);
 
   return (
     <div
@@ -35,7 +38,7 @@ export default function ResultsSkeleton({ activeTab }: ResultsSkeletonProps) {
       {/* Clean Pipeline Stepper */}
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)] p-4">
         <div className="grid gap-2.5 sm:grid-cols-2">
-          {PIPELINE_STEPS.map((label, idx) => {
+          {pipelineSteps.map((label, idx) => {
             const done = idx < stepIdx;
             const current = idx === stepIdx;
             return (

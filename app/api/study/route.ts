@@ -2,15 +2,19 @@ import { GoogleGenAI } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   MAX_NOTES_LENGTH,
+  extractJsonText,
+  mapThinkingChoiceToApiLevel,
   normalizeStudyMode,
+  normalizeThinkingChoice,
   parseAndValidateStudyKit,
+  sanitizeGroundingSources,
   validateTextNotes,
   validateUploadedImage,
 } from '@/lib/study-utils';
 import type { StudyMode } from '@/lib/study-types';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const STUDY_KIT_SCHEMA = {
   type: 'object',
@@ -127,7 +131,7 @@ const SYSTEM_INSTRUCTION = [
   '- Output valid JSON matching the requested schema only.',
 ].join('\n');
 
-function buildSystemInstruction(mode: StudyMode): string {
+function buildSystemInstruction(mode: StudyMode, useWebSearch: boolean): string {
   const modeGuidance =
     mode === 'exam'
       ? 'Mode: Exam Prep. Focus sharply on high-yield exam traps, distinctions, formulas, cause-and-effect chains, and challenging distractor options in the quiz.'
@@ -135,13 +139,56 @@ function buildSystemInstruction(mode: StudyMode): string {
       ? 'Mode: Simple (Explain Like I’m New). Use plain, crystal-clear everyday analogies, short sentences, zero unnecessary jargon, and gentle confidence-building hints.'
       : 'Mode: Balanced. Blend clear conceptual explanations with testable facts and practical active recall.';
 
-  return [
-    SYSTEM_INSTRUCTION,
-    modeGuidance,
-  ].join('\n');
+  const groundingGuidance = useWebSearch
+    ? 'Live Grounding: Google Search is enabled. Anchor the study kit in the student’s notes/image first, and use live web search whenever helpful to verify, update, or enrich recent events, dates, current statistics, policies, or scientific facts. If the notes ask about current/latest data, fetch accurate live facts via search before writing the JSON.'
+    : 'Grounding: Strictly rely on the provided notes or image without assuming unverified external updates.';
+
+  return [SYSTEM_INSTRUCTION, modeGuidance, groundingGuidance].join('\n');
 }
 
-function extractErrorDetails(err: unknown): { status: number; message: string } {
+function extractCitationsFromInteraction(interaction: {
+  steps?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      annotations?: Array<{ type?: string; url?: string; title?: string }>;
+    }>;
+    result?: unknown;
+  }>;
+}) {
+  const rawSources: Array<{ url?: string; title?: string }> = [];
+  for (const step of interaction.steps ?? []) {
+    if (step.type === 'model_output') {
+      for (const block of step.content ?? []) {
+        if (block.type === 'text') {
+          for (const ann of block.annotations ?? []) {
+            if (ann.type === 'url_citation' && ann.url) {
+              rawSources.push({ url: ann.url, title: ann.title });
+            }
+          }
+        }
+      }
+    } else if (step.type === 'google_search_result' && Array.isArray(step.result)) {
+      for (const entry of step.result) {
+        if (entry && typeof entry === 'object') {
+          const item = entry as { url?: unknown; title?: unknown };
+          if (typeof item.url === 'string') {
+            rawSources.push({
+              url: item.url,
+              title: typeof item.title === 'string' ? item.title : undefined,
+            });
+          }
+        }
+      }
+    }
+  }
+  return sanitizeGroundingSources(rawSources, 10);
+}
+
+function extractErrorDetails(
+  err: unknown,
+  useWebSearch: boolean
+): { status: number; message: string } {
   const errObj = err as { status?: number; code?: number; message?: string };
   const rawMessage = typeof errObj?.message === 'string' ? errObj.message : 'Unexpected server error.';
   const statusCode =
@@ -151,7 +198,7 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
       ? errObj.code
       : 500;
 
-  if (rawMessage.includes('API_KEY_INVALID') || statusCode === 400 && rawMessage.toLowerCase().includes('api key')) {
+  if (rawMessage.includes('API_KEY_INVALID') || (statusCode === 400 && rawMessage.toLowerCase().includes('api key'))) {
     return {
       status: 401,
       message: 'The configured Gemini API key appears invalid. Please check GEMINI_API_KEY in your environment.',
@@ -166,7 +213,9 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
   if (statusCode === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
     return {
       status: 429,
-      message: 'Rate limit or quota exceeded for the Gemini API. Please wait a moment and try again.',
+      message: useWebSearch
+        ? 'Google Search grounding reached the quota or rate limit for your current API plan. Turn off Live Search to generate directly from your notes, or select a billing-enabled key in Settings > Secrets.'
+        : 'Rate limit or quota exceeded for the Gemini API. Please wait a moment and try again, or try a lower thinking level.',
     };
   }
   if (statusCode === 404 || rawMessage.includes('NOT_FOUND')) {
@@ -205,12 +254,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Request body must be a JSON object.' }, { status: 400 });
   }
 
-  const { notes, image, studyMode: rawStudyMode } = body as {
+  const {
+    notes,
+    image,
+    studyMode: rawStudyMode,
+    thinkingChoice: rawThinkingChoice,
+    useWebSearch: rawUseWebSearch,
+  } = body as {
     notes?: unknown;
     image?: unknown;
     studyMode?: unknown;
+    thinkingChoice?: unknown;
+    useWebSearch?: unknown;
   };
   const studyMode = normalizeStudyMode(rawStudyMode);
+  const thinkingChoice = normalizeThinkingChoice(rawThinkingChoice);
+  const apiThinkingLevel = mapThinkingChoiceToApiLevel(thinkingChoice);
+  const useWebSearch = typeof rawUseWebSearch === 'boolean' ? rawUseWebSearch : false;
   const hasNotes = typeof notes === 'string' && notes.trim().length > 0;
   const hasImage = image !== undefined && image !== null;
 
@@ -281,9 +341,10 @@ export async function POST(req: NextRequest) {
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
         input: inputBlocks,
-        system_instruction: buildSystemInstruction(studyMode),
+        system_instruction: buildSystemInstruction(studyMode, useWebSearch),
+        ...(useWebSearch ? { tools: [{ type: 'google_search' as const }] } : {}),
         generation_config: {
-          thinking_level: 'low',
+          thinking_level: apiThinkingLevel,
         },
         response_format: {
           type: 'text',
@@ -300,13 +361,38 @@ export async function POST(req: NextRequest) {
 
       let parsedJson: unknown;
       try {
-        parsedJson = JSON.parse(rawText);
+        parsedJson = JSON.parse(extractJsonText(rawText));
       } catch {
         throw new Error('Gemini returned malformed JSON. Please try generating again.');
       }
 
       const studyKit = parseAndValidateStudyKit(parsedJson);
-      return NextResponse.json({ studyKit }, { status: 200 });
+      const sources = useWebSearch
+        ? extractCitationsFromInteraction(
+            interaction as {
+              steps?: Array<{
+                type?: string;
+                content?: Array<{
+                  type?: string;
+                  annotations?: Array<{ type?: string; url?: string; title?: string }>;
+                }>;
+                result?: unknown;
+              }>;
+            }
+          )
+        : [];
+
+      return NextResponse.json(
+        {
+          studyKit: {
+            ...studyKit,
+            thinkingChoice,
+            webSearchUsed: useWebSearch,
+            ...(sources.length > 0 ? { sources } : {}),
+          },
+        },
+        { status: 200 }
+      );
     } catch (err) {
       lastError = err;
       const errObj = err as { status?: number; message?: string };
@@ -320,7 +406,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const details = extractErrorDetails(lastError);
+  const details = extractErrorDetails(lastError, useWebSearch);
   const message =
     lastError instanceof Error &&
     (lastError.message.includes('Generated ') || lastError.message.includes('malformed JSON'))

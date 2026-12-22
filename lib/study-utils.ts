@@ -1,10 +1,13 @@
 import type {
+  ApiThinkingLevel,
   Flashcard,
+  GroundingSource,
   QuizQuestion,
   SavedStudySession,
   StudyKit,
   StudyMode,
   StudyPlanStep,
+  ThinkingChoice,
   UploadedImagePayload,
 } from './study-types';
 
@@ -23,6 +26,68 @@ export function normalizeStudyMode(value: unknown): StudyMode {
     return value;
   }
   return 'balanced';
+}
+
+export function normalizeThinkingChoice(value: unknown): ThinkingChoice {
+  if (value === 'low' || value === 'medium' || value === 'high') {
+    return value;
+  }
+  return 'medium';
+}
+
+export function mapThinkingChoiceToApiLevel(choice: ThinkingChoice): ApiThinkingLevel {
+  switch (choice) {
+    case 'low':
+      return 'medium';
+    case 'high':
+      return 'xhigh';
+    case 'medium':
+    default:
+      return 'high';
+  }
+}
+
+export function sanitizeGroundingSources(
+  rawSources: Array<{ url?: string; title?: string }>,
+  limit = 10
+): GroundingSource[] {
+  const seen = new Set<string>();
+  const clean: GroundingSource[] = [];
+
+  for (const item of rawSources) {
+    if (!item?.url || typeof item.url !== 'string') continue;
+    let parsed: URL;
+    try {
+      parsed = new URL(item.url.trim());
+    } catch {
+      continue;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+
+    const normalizedUrl = parsed.toString();
+    if (seen.has(normalizedUrl)) continue;
+    seen.add(normalizedUrl);
+
+    const hostname = parsed.hostname.replace(/^www\./i, '');
+    const title =
+      typeof item.title === 'string' && item.title.trim().length > 0
+        ? item.title.trim()
+        : hostname;
+
+    clean.push({ url: normalizedUrl, title, hostname });
+    if (clean.length >= limit) break;
+  }
+
+  return clean;
+}
+
+export function extractJsonText(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenced && fenced[1]) {
+    return fenced[1].trim();
+  }
+  return trimmed;
 }
 
 export function formatCountdown(totalSeconds: number): string {
@@ -306,5 +371,12 @@ export function formatStudyKitAsMarkdown(kit: StudyKit): string {
   kit.studyPlan.forEach((step) => {
     lines.push(`${step.stepNumber}. **${step.title}** (${step.durationMinutes} min) — ${step.action}`);
   });
+  if (kit.sources && kit.sources.length > 0) {
+    lines.push('');
+    lines.push('## Sources');
+    for (const source of kit.sources) {
+      lines.push(`- [${source.title}](${source.url}) (${source.hostname})`);
+    }
+  }
   return lines.join('\n');
 }

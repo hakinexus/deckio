@@ -6,13 +6,15 @@ import {
   AlertCircle,
   AlignLeft,
   ArrowRight,
+  Brain,
   FileText,
+  Globe,
   ImagePlus,
   Loader2,
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { InputMode, UploadedImagePayload } from '@/lib/study-types';
+import type { InputMode, ThinkingChoice, UploadedImagePayload } from '@/lib/study-types';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_IMAGE_BYTES,
@@ -35,8 +37,22 @@ interface InputPanelProps {
   isLoading: boolean;
   validationError: string | null;
   onValidationError: (msg: string | null) => void;
+  thinkingChoice: ThinkingChoice;
+  onThinkingChoiceChange: (choice: ThinkingChoice) => void;
+  useWebSearch: boolean;
+  onUseWebSearchChange: (enabled: boolean) => void;
   textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
+
+const THINKING_OPTIONS: Array<{
+  id: ThinkingChoice;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'low', label: 'Low', hint: 'Faster reasoning (API: medium)' },
+  { id: 'medium', label: 'Medium', hint: 'Deep reasoning (API: high)' },
+  { id: 'high', label: 'High', hint: 'Maximum reasoning (API: xhigh)' },
+];
 
 export default function InputPanel({
   mode,
@@ -52,6 +68,10 @@ export default function InputPanel({
   isLoading,
   validationError,
   onValidationError,
+  thinkingChoice,
+  onThinkingChoiceChange,
+  useWebSearch,
+  onUseWebSearchChange,
   textareaRef,
 }: InputPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -394,6 +414,70 @@ export default function InputPanel({
             </div>
           </div>
         )}
+
+        {/* Reasoning & Live Search Controls */}
+        <div className="flex flex-nowrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/70 p-2 sm:p-2.5">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <span
+              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-secondary)] sm:flex"
+              aria-hidden="true"
+            >
+              <Brain className="h-3.5 w-3.5" />
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Thinking depth"
+              className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5"
+            >
+              {THINKING_OPTIONS.map((opt) => {
+                const selected = thinkingChoice === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    title={opt.hint}
+                    disabled={isLoading}
+                    onClick={() => onThinkingChoiceChange(opt.id)}
+                    className={`relative min-h-[30px] shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-60 sm:px-2.5 sm:text-[11.5px] ${
+                      selected
+                        ? 'text-[var(--ink)]'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {selected && (
+                      <motion.span
+                        layoutId="thinking-level-pill"
+                        transition={{ type: 'spring', stiffness: 480, damping: 36 }}
+                        className="absolute inset-0 rounded-md bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/35"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={useWebSearch}
+            disabled={isLoading}
+            onClick={() => onUseWebSearchChange(!useWebSearch)}
+            title="Ground your study kit with live Google Search results"
+            className={`flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-60 sm:text-[11.5px] ${
+              useWebSearch
+                ? 'border-[var(--accent)]/45 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Live Search</span>
+          </button>
+        </div>
 
         {/* Inline Validation */}
         {validationError && (
