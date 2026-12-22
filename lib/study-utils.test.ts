@@ -3,15 +3,18 @@ import assert from 'node:assert/strict';
 import {
   calculateQuizScore,
   countWords,
+  detectJsonProgress,
   estimateBase64Bytes,
   estimateReadMinutes,
   extractJsonText,
   formatCountdown,
+  formatSseEvent,
   formatStudyKitAsMarkdown,
   mapThinkingChoiceToApiLevel,
   normalizeStudyMode,
   normalizeThinkingChoice,
   parseAndValidateStudyKit,
+  parseSseChunk,
   sanitizeGroundingSources,
   shuffleItems,
   stepIndex,
@@ -273,4 +276,43 @@ test('formatStudyKitAsMarkdown appends Sources section when grounded sources exi
   });
   assert.match(md, /## Sources/);
   assert.match(md, /\[Bio Reference\]\(https:\/\/example\.edu\/bio\)/);
+});
+
+test('detectJsonProgress accurately detects active phase and item counts from partial JSON', () => {
+  const s1 = detectJsonProgress('{"title":"Bio","summary":["One","Two"');
+  assert.equal(s1.stage, 'writing_summary');
+  assert.equal(s1.counts.summary, 2);
+  assert.equal(s1.counts.flashcards, 0);
+
+  const s2 = detectJsonProgress(
+    '{"summary":["A","B","C"],"keyTerms":[{"term":"ATP","definition":"Energy"}],"flashcards":[{"question":"Q1"},{"question":"Q2"}'
+  );
+  assert.equal(s2.stage, 'writing_flashcards');
+  assert.equal(s2.counts.summary, 3);
+  assert.equal(s2.counts.keyTerms, 1);
+  assert.equal(s2.counts.flashcards, 2);
+
+  const s3 = detectJsonProgress(
+    '{"summary":["A","B","C"],"flashcards":[{},{},{},{},{}],"quiz":[{},{},{}],"studyPlan":[{}'
+  );
+  assert.equal(s3.stage, 'writing_plan');
+  assert.equal(s3.counts.quiz, 3);
+  assert.equal(s3.counts.studyPlan, 1);
+});
+
+test('formatSseEvent and parseSseChunk handle complete and split SSE frames cleanly', () => {
+  const frame1 = formatSseEvent('progress', { stage: 'thinking', elapsedMs: 1200 });
+  const frame2 = formatSseEvent('complete', { ok: true });
+  const combined = frame1 + frame2.slice(0, 14);
+
+  const first = parseSseChunk(combined);
+  assert.equal(first.events.length, 1);
+  assert.equal(first.events[0].event, 'progress');
+  assert.deepEqual(JSON.parse(first.events[0].data), { stage: 'thinking', elapsedMs: 1200 });
+
+  const second = parseSseChunk(first.rest + frame2.slice(14));
+  assert.equal(second.events.length, 1);
+  assert.equal(second.events[0].event, 'complete');
+  assert.deepEqual(JSON.parse(second.events[0].data), { ok: true });
+  assert.equal(second.rest, '');
 });

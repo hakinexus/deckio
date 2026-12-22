@@ -14,7 +14,8 @@ No login, no database, and zero setup beyond a single API key.
 Highlights:
 - **4 Studio Themes**: Defaults to **Warm Paper** and switches seamlessly between **Warm Paper**, **Studio**, **Obsidian**, and **Matcha** with smooth View Transition morphing.
 - **Gemini 4 Helium Thinking Tiers**: Choose **Low**, **Medium**, or **High** reasoning depth (mapped to `medium`, `high`, and `xhigh` on `gemini-helium`).
-- **Google Search Live Grounding**: Optional live web search enriches and verifies study facts with clickable source citations in the Summary tab and `.md` export.
+- **Real-Time Progress Streaming**: Server-Sent Events (SSE) stream actual generation stages, live item counts, elapsed time, and a Cancel button while your study kit builds.
+- **Capped Live Search with Smart Fallback**: Optional Google Search grounding is strictly capped at **at most 1 query** per kit, with zero sub-agents, zero `429` retry loops, and one server-side `GEMINI_API_KEY`. If Search hits your key's quota limit, it transparently falls back to building directly from your notes with Gemini 4 Helium and shows a clear notice.
 - **Study Depth Modes**: Toggle between **Balanced**, **Exam Prep**, and **Simple** to tune Gemini's depth and quiz difficulty.
 - **Photo & Clipboard Upload**: Drop, browse, or paste (`Ctrl/Cmd+V`) a photo of handwritten notes or textbook pages (PNG, JPG, WebP up to 4 MB).
 - **Saved Kits & Markdown Export**: Recent study kits stay saved in your browser (`localStorage`), and any kit downloads cleanly as `.md`.

@@ -1,6 +1,8 @@
 import type {
   ApiThinkingLevel,
   Flashcard,
+  GenerationCounts,
+  GenerationStage,
   GroundingSource,
   QuizQuestion,
   SavedStudySession,
@@ -88,6 +90,147 @@ export function extractJsonText(raw: string): string {
     return fenced[1].trim();
   }
   return trimmed;
+}
+
+function countJsonStringItems(section: string): number {
+  let count = 0;
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+  for (let i = 0; i < section.length; i += 1) {
+    const ch = section[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '[') {
+      depth += 1;
+    } else if (ch === ']') {
+      depth -= 1;
+      if (depth <= 0) break;
+    } else if (ch === '"' && depth === 1) {
+      inString = true;
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function countJsonObjectItems(section: string): number {
+  let count = 0;
+  let inString = false;
+  let escaped = false;
+  let arrayDepth = 0;
+  let objDepth = 0;
+  for (let i = 0; i < section.length; i += 1) {
+    const ch = section[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '[') {
+      arrayDepth += 1;
+    } else if (ch === ']') {
+      arrayDepth -= 1;
+      if (arrayDepth <= 0) break;
+    } else if (ch === '{' && arrayDepth === 1) {
+      if (objDepth === 0) count += 1;
+      objDepth += 1;
+    } else if (ch === '}' && arrayDepth === 1) {
+      objDepth = Math.max(0, objDepth - 1);
+    }
+  }
+  return count;
+}
+
+function sliceArrayAfterKey(text: string, key: string): string | null {
+  const token = `"${key}"`;
+  const keyIdx = text.indexOf(token);
+  if (keyIdx === -1) return null;
+  const bracketIdx = text.indexOf('[', keyIdx + token.length);
+  if (bracketIdx === -1) return '';
+  return text.slice(bracketIdx);
+}
+
+export function detectJsonProgress(partialJson: string): {
+  stage: GenerationStage;
+  counts: GenerationCounts;
+} {
+  const cleaned = extractJsonText(partialJson);
+  const summarySlice = sliceArrayAfterKey(cleaned, 'summary');
+  const termsSlice = sliceArrayAfterKey(cleaned, 'keyTerms');
+  const cardsSlice = sliceArrayAfterKey(cleaned, 'flashcards');
+  const quizSlice = sliceArrayAfterKey(cleaned, 'quiz');
+  const planSlice = sliceArrayAfterKey(cleaned, 'studyPlan');
+
+  const counts: GenerationCounts = {
+    summary: summarySlice ? Math.min(5, countJsonStringItems(summarySlice)) : 0,
+    keyTerms: termsSlice ? Math.min(6, countJsonObjectItems(termsSlice)) : 0,
+    flashcards: cardsSlice ? Math.min(5, countJsonObjectItems(cardsSlice)) : 0,
+    quiz: quizSlice ? Math.min(5, countJsonObjectItems(quizSlice)) : 0,
+    studyPlan: planSlice ? Math.min(3, countJsonObjectItems(planSlice)) : 0,
+  };
+
+  let stage: GenerationStage = 'writing_summary';
+  if (planSlice !== null) {
+    stage = 'writing_plan';
+  } else if (quizSlice !== null) {
+    stage = 'writing_quiz';
+  } else if (cardsSlice !== null) {
+    stage = 'writing_flashcards';
+  } else if (termsSlice !== null) {
+    stage = 'writing_terms';
+  } else if (summarySlice !== null) {
+    stage = 'writing_summary';
+  }
+
+  return { stage, counts };
+}
+
+export function formatSseEvent(event: string, data: unknown): string {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+export function parseSseChunk(buffer: string): {
+  events: Array<{ event: string; data: string }>;
+  rest: string;
+} {
+  const normalized = buffer.replace(/\r\n/g, '\n');
+  const parts = normalized.split('\n\n');
+  const rest = parts.pop() ?? '';
+  const events: Array<{ event: string; data: string }> = [];
+
+  for (const block of parts) {
+    if (!block.trim()) continue;
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length > 0) {
+      events.push({ event: eventName, data: dataLines.join('\n') });
+    }
+  }
+
+  return { events, rest };
 }
 
 export function formatCountdown(totalSeconds: number): string {

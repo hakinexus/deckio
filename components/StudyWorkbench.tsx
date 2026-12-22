@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertCircle,
+  AlertTriangle,
   BookMarked,
   Check,
   Download,
@@ -28,6 +29,7 @@ import {
   getThemeMeta,
 } from '@/lib/themes';
 import type {
+  GenerationProgressEvent,
   InputMode,
   SavedStudySession,
   StudyKit,
@@ -39,6 +41,7 @@ import type {
 import {
   calculateQuizScore,
   formatStudyKitAsMarkdown,
+  parseSseChunk,
   upsertSavedSession,
   validateTextNotes,
 } from '@/lib/study-utils';
@@ -175,6 +178,8 @@ export default function StudyWorkbench() {
   const [studyKit, setStudyKit] = useState<StudyKit | null>(null);
   const [kitVersion, setKitVersion] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [generationProgress, setGenerationProgress] =
+    useState<GenerationProgressEvent | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -188,10 +193,17 @@ export default function StudyWorkbench() {
   const resultsSectionRef = useRef<HTMLElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const historyMenuRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     applyThemeToDom(themeId);
   }, [themeId]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!historyOpen) return;
@@ -298,6 +310,25 @@ export default function StudyWorkbench() {
     window.setTimeout(() => setDownloaded(false), 2000);
   }
 
+  function handleCancelGenerate() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsLoading(false);
+    setGenerationProgress(null);
+  }
+
+  function applyCompletedKit(kit: StudyKit) {
+    setStudyKit(kit);
+    setKitVersion((prev) => prev + 1);
+    setKnownCardIds([]);
+    setQuizAnswers({});
+    setCompletedSteps([]);
+    setActiveTab('summary');
+
+    const session = buildSavedSession(kit, studyMode);
+    writeHistory(upsertSavedSession(savedSessions, session));
+  }
+
   async function handleGenerate() {
     setValidationError(null);
     setApiError(null);
@@ -313,7 +344,23 @@ export default function StudyWorkbench() {
       return;
     }
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setIsLoading(true);
+    setGenerationProgress({
+      stage: 'preparing',
+      label: useWebSearch
+        ? 'Checking notes & live search (max 1)'
+        : 'Reading and validating your notes',
+      detail: useWebSearch
+        ? 'Auto-continues from your notes if search quota is hit.'
+        : 'Building directly from your notes with Gemini 4 Helium.',
+      elapsedMs: 0,
+      searchQueriesUsed: 0,
+      searchFallback: false,
+    });
 
     if (window.innerWidth < 1024 && resultsSectionRef.current) {
       resultsSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -328,19 +375,93 @@ export default function StudyWorkbench() {
               studyMode,
               thinkingChoice,
               useWebSearch,
+              stream: true,
             }
           : {
               notes: notes.trim(),
               studyMode,
               thinkingChoice,
               useWebSearch,
+              stream: true,
             };
 
       const response = await fetch('/api/study', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+
+      const contentType = response.headers.get('content-type') || '';
+
+      if (contentType.includes('text/event-stream') && response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let completed = false;
+        let receivedError = false;
+
+        const handleEvents = (events: Array<{ event: string; data: string }>) => {
+          for (const evt of events) {
+            if (!evt.data) continue;
+            if (evt.event === 'progress') {
+              try {
+                const progressEvent = JSON.parse(evt.data) as GenerationProgressEvent;
+                if (progressEvent?.stage) {
+                  setGenerationProgress(progressEvent);
+                }
+              } catch {
+                // Ignore malformed progress frames
+              }
+            } else if (evt.event === 'complete') {
+              try {
+                const donePayload = JSON.parse(evt.data) as { studyKit?: StudyKit };
+                if (donePayload?.studyKit) {
+                  completed = true;
+                  applyCompletedKit(donePayload.studyKit);
+                }
+              } catch {
+                // Handled below if completed stays false
+              }
+            } else if (evt.event === 'error') {
+              receivedError = true;
+              try {
+                const errPayload = JSON.parse(evt.data) as { error?: string };
+                setApiError(
+                  errPayload?.error ||
+                    'Something went wrong while building your study kit. Please try again.'
+                );
+              } catch {
+                setApiError(
+                  'Something went wrong while building your study kit. Please try again.'
+                );
+              }
+            }
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parsed = parseSseChunk(buffer);
+          buffer = parsed.rest;
+          handleEvents(parsed.events);
+        }
+
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          const trailing = parseSseChunk(`${buffer}\n\n`);
+          handleEvents(trailing.events);
+        }
+
+        if (!completed && !receivedError && !controller.signal.aborted) {
+          setApiError(
+            'The study kit stream ended unexpectedly. Please try generating again.'
+          );
+        }
+        return;
+      }
 
       const data = (await response.json().catch(() => null)) as
         | { studyKit?: StudyKit; error?: string }
@@ -354,21 +475,23 @@ export default function StudyWorkbench() {
         return;
       }
 
-      setStudyKit(data.studyKit);
-      setKitVersion((prev) => prev + 1);
-      setKnownCardIds([]);
-      setQuizAnswers({});
-      setCompletedSteps([]);
-      setActiveTab('summary');
-
-      const session = buildSavedSession(data.studyKit, studyMode);
-      writeHistory(upsertSavedSession(savedSessions, session));
-    } catch {
+      applyCompletedKit(data.studyKit);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      if (controller.signal.aborted) {
+        return;
+      }
       setApiError(
         'Could not reach the StudySnap AI server. Check your connection and try again.'
       );
     } finally {
-      setIsLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setIsLoading(false);
+        setGenerationProgress(null);
+      }
     }
   }
 
@@ -563,37 +686,53 @@ export default function StudyWorkbench() {
               {/* Header & Spring Tab Bar */}
               <div className="flex flex-col gap-3 border-b border-[var(--border)] px-4 pt-4 sm:px-6 sm:pt-5">
                 {studyKit && !isLoading && (
-                  <div className="flex items-start justify-between gap-3 pb-1">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-[var(--accent-text)]">
-                        {studyKit.subject} · {studyMode}
-                        {studyKit.thinkingChoice ? ` · ${studyKit.thinkingChoice} thinking` : ''}
-                        {studyKit.sources && studyKit.sources.length > 0
-                          ? ` · ${studyKit.sources.length} web ${studyKit.sources.length === 1 ? 'source' : 'sources'}`
-                          : ''}
-                      </p>
-                      <h2 className="mt-0.5 text-balance font-display text-lg font-bold leading-snug text-[var(--ink)] sm:text-xl">
-                        {studyKit.title}
-                      </h2>
+                  <div className="flex flex-col gap-2.5 pb-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-[var(--accent-text)]">
+                          {studyKit.subject} · {studyMode}
+                          {studyKit.thinkingChoice ? ` · ${studyKit.thinkingChoice} thinking` : ''}
+                          {studyKit.generationMeta?.durationMs
+                            ? ` · ${Math.max(1, Math.round(studyKit.generationMeta.durationMs / 1000))}s`
+                            : ''}
+                          {studyKit.sources && studyKit.sources.length > 0
+                            ? ` · ${studyKit.sources.length} web ${studyKit.sources.length === 1 ? 'source' : 'sources'}`
+                            : ''}
+                        </p>
+                        <h2 className="mt-0.5 text-balance font-display text-lg font-bold leading-snug text-[var(--ink)] sm:text-xl">
+                          {studyKit.title}
+                        </h2>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleDownloadMarkdown}
+                        className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
+                      >
+                        {downloaded ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
+                            <span>Saved</span>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Export .md</span>
+                          </>
+                        )}
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleDownloadMarkdown}
-                      className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
-                    >
-                      {downloaded ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
-                          <span>Saved</span>
-                        </>
-                      ) : (
-                        <>
-                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Export .md</span>
-                        </>
+                    {studyKit.generationMeta?.searchFallback &&
+                      studyKit.generationMeta.searchNotice && (
+                        <div className="flex items-start gap-2 rounded-xl border border-[var(--amber)]/35 bg-[var(--amber-soft)] px-3 py-2 text-xs text-[var(--ink)]">
+                          <AlertTriangle
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--amber)]"
+                            aria-hidden="true"
+                          />
+                          <span>{studyKit.generationMeta.searchNotice}</span>
+                        </div>
                       )}
-                    </button>
                   </div>
                 )}
 
@@ -650,7 +789,13 @@ export default function StudyWorkbench() {
                 className="flex flex-1 flex-col p-4 sm:p-6"
               >
                 {isLoading ? (
-                  <ResultsSkeleton activeTab={activeTab} useWebSearch={useWebSearch} />
+                  <ResultsSkeleton
+                    activeTab={activeTab}
+                    useWebSearch={useWebSearch}
+                    thinkingChoice={thinkingChoice}
+                    progress={generationProgress}
+                    onCancel={handleCancelGenerate}
+                  />
                 ) : apiError ? (
                   <div
                     role="alert"

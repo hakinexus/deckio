@@ -27,6 +27,47 @@ export type ThinkingChoice = 'low' | 'medium' | 'high';
 
 export type ApiThinkingLevel = 'medium' | 'high' | 'xhigh';
 
+export type GenerationStage =
+  | 'preparing'
+  | 'searching'
+  | 'thinking'
+  | 'writing_summary'
+  | 'writing_terms'
+  | 'writing_flashcards'
+  | 'writing_quiz'
+  | 'writing_plan'
+  | 'validating';
+
+export interface GenerationCounts {
+  summary: number;
+  keyTerms: number;
+  flashcards: number;
+  quiz: number;
+  studyPlan: number;
+}
+
+export interface GenerationProgressEvent {
+  stage: GenerationStage;
+  label: string;
+  detail?: string;
+  elapsedMs: number;
+  searchQueriesUsed?: number;
+  searchFallback?: boolean;
+  searchNotice?: string;
+  counts?: GenerationCounts;
+}
+
+export interface GenerationMeta {
+  model: 'gemini-helium';
+  thinkingChoice: ThinkingChoice;
+  apiThinkingLevel: ApiThinkingLevel;
+  searchRequested: boolean;
+  searchQueriesUsed: number;
+  searchFallback: boolean;
+  searchNotice?: string;
+  durationMs: number;
+}
+
 export interface GroundingSource {
   url: string;
   title: string;
@@ -44,6 +85,7 @@ export interface StudyKit {
   sources?: GroundingSource[];
   thinkingChoice?: ThinkingChoice;
   webSearchUsed?: boolean;
+  generationMeta?: GenerationMeta;
 }
 
 export interface SavedStudySession {
@@ -69,4 +111,5 @@ export interface StudyApiRequest {
   studyMode?: StudyMode;
   thinkingChoice?: ThinkingChoice;
   useWebSearch?: boolean;
+  stream?: boolean;
 }

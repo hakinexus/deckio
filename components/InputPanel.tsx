@@ -467,7 +467,7 @@ export default function InputPanel({
             aria-checked={useWebSearch}
             disabled={isLoading}
             onClick={() => onUseWebSearchChange(!useWebSearch)}
-            title="Ground your study kit with live Google Search results"
+            title="Up to 1 Google Search query per kit (auto-falls back to your notes if search quota is reached)"
             className={`flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-60 sm:text-[11.5px] ${
               useWebSearch
                 ? 'border-[var(--accent)]/45 bg-[var(--accent-soft)] text-[var(--accent-text)]'
