@@ -7,23 +7,24 @@ No login, no database, and zero setup beyond a single API key.
 ## What It Generates
 
 1. **Cornell Summary Sheet** — 3 to 5 concise takeaways you can star/pin for review, plus a searchable key terms glossary.
-2. **Stacked 3D Flip Flashcards** — Physical deck feel with flip animation (`Click` or `Space`), `Prev` / `Next` or arrow keys, shuffle, mastery bar, and known-card tracking.
-3. **Scored 5-Question Quiz** — 5-segment live progress tracker, keyboard shortcuts (`1`–`4`, `Enter`), instant right/wrong feedback with explanations, and an animated circular mastery ring review screen.
+2. **Stacked 3D Flip Flashcards** — Choose **5, 10, 15, 20, or 30** flashcards with physical flip animation (`Click` or `Space`), `Prev` / `Next` or arrow keys, shuffle, mastery bar, and known-card tracking.
+3. **Scored Multiple-Choice Quiz** — Choose **5, 10, 15, or 20** questions with a responsive live progress tracker, keyboard shortcuts (`1`–`4`, `Enter`), instant right/wrong feedback with explanations, animated circular mastery ring review, and **Regenerate Quiz Only** (rebuilds just the quiz without overwriting summary, flashcards, or plan).
 4. **3-Step Focus Plan** — Connected vertical timeline with built-in countdown Focus Timers (`Start` / `Pause` / `Reset`) for every step.
 
 Highlights:
 - **4 Studio Themes**: Defaults to **Warm Paper** and switches seamlessly between **Warm Paper**, **Studio**, **Obsidian**, and **Matcha** with smooth View Transition morphing.
+- **Custom Kit Controls & Math/Formula Mode**: Pick **5 / 10 / 15 / 20 / 30** flashcards, **5 / 10 / 15 / 20** quiz questions, and toggle **Math** mode for crisp **KaTeX LaTeX** rendering across summaries, terms, flashcards, quizzes, and study plans.
 - **Gemini 4 Helium Thinking Tiers**: Choose **Low**, **Medium**, or **High** reasoning depth (mapped to `medium`, `high`, and `xhigh` on `gemini-helium`).
 - **Real-Time Progress Streaming**: Server-Sent Events (SSE) stream actual generation stages, live item counts, elapsed time, and a Cancel button while your study kit builds.
 - **Capped Live Search with Smart Fallback**: Optional Google Search grounding is strictly capped at **at most 1 query** per kit, with zero sub-agents, zero `429` retry loops, and one server-side `GEMINI_API_KEY`. If Search hits your key's quota limit, it transparently falls back to building directly from your notes with Gemini 4 Helium and shows a clear notice.
 - **Study Depth Modes**: Toggle between **Balanced**, **Exam Prep**, and **Simple** to tune Gemini's depth and quiz difficulty.
-- **PDF, .txt & Photo Upload**: Drop, browse, or paste a **PDF** (up to 10 MB, read natively by Gemini), a **`.txt` file** (loaded straight into the editor with BOM handling), or a **photo** of handwritten notes/textbook pages (PNG, JPG, WebP up to 4 MB).
+- **Combined Multi-File Context**: Attach **1 PDF** (up to 10 MB, read natively by Gemini) + up to **3 photos** (PNG, JPG, WebP up to 4 MB each) + **extra text notes** (or `.txt` upload up to 20,000 chars) together in one pass — **16 MB max combined** with a live usage meter.
 - **Saved Kits & Markdown Export**: Recent study kits stay saved in your browser (`localStorage`), and any kit downloads cleanly as `.md`.
 
 ## Tech Stack
 
 - **Next.js 15** (App Router) + **React 19** + **TypeScript**
-- **Tailwind CSS v4**
+- **Tailwind CSS v4** + **KaTeX** (safe LaTeX/math rendering)
 - **Google GenAI SDK** (`@google/genai`) with structured JSON output via server-side API route
 - **Lucide React** icons & **Motion** transitions
 

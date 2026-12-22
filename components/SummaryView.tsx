@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { Check, Copy, ExternalLink, Globe, Search, Star } from 'lucide-react';
 import type { StudyKit } from '@/lib/study-types';
+import MathText from '@/components/MathText';
 
 interface SummaryViewProps {
   kit: StudyKit;
 }
 
 export default function SummaryView({ kit }: SummaryViewProps) {
+  const mathMode = Boolean(kit.mathMode);
   const [copied, setCopied] = useState(false);
   const [pinnedIndices, setPinnedIndices] = useState<number[]>([]);
   const [filterPinned, setFilterPinned] = useState(false);
@@ -59,6 +61,7 @@ export default function SummaryView({ kit }: SummaryViewProps) {
           </h3>
           <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
             {kit.summary.length} takeaways · star hard points to review last
+            {mathMode ? ' · Math mode' : ''}
           </p>
         </div>
 
@@ -129,10 +132,10 @@ export default function SummaryView({ kit }: SummaryViewProps) {
                 }`}
               >
                 <span className="font-mono-nums flex h-6 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent-text)]">
-                  0{index + 1}
+                  {String(index + 1).padStart(2, '0')}
                 </span>
-                <p className="flex-1 text-[14.5px] leading-relaxed text-[var(--ink)]">
-                  {text}
+                <p className="min-w-0 flex-1 text-[14.5px] leading-relaxed text-[var(--ink)]">
+                  <MathText text={text} enabled={mathMode} />
                 </p>
                 <button
                   type="button"
@@ -195,13 +198,13 @@ export default function SummaryView({ kit }: SummaryViewProps) {
               {filteredTerms.map((item, idx) => (
                 <div
                   key={`${item.term}-${idx}`}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--canvas)]/60 p-3.5 transition-colors hover:border-[var(--border-strong)]"
+                  className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--canvas)]/60 p-3.5 transition-colors hover:border-[var(--border-strong)]"
                 >
                   <dt className="text-sm font-semibold text-[var(--accent-text)]">
-                    {item.term}
+                    <MathText text={item.term} enabled={mathMode} />
                   </dt>
                   <dd className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-[13px]">
-                    {item.definition}
+                    <MathText text={item.definition} enabled={mathMode} />
                   </dd>
                 </div>
               ))}

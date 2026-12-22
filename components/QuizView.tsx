@@ -3,13 +3,18 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
+  Loader2,
+  RefreshCw,
   RotateCcw,
+  X,
   XCircle,
 } from 'lucide-react';
-import type { QuizQuestion } from '@/lib/study-types';
-import { calculateQuizScore } from '@/lib/study-utils';
+import type { QuizCount, QuizQuestion } from '@/lib/study-types';
+import { QUIZ_COUNTS, calculateQuizScore } from '@/lib/study-utils';
+import MathText from '@/components/MathText';
 
 interface QuizViewProps {
   questions: QuizQuestion[];
@@ -17,6 +22,11 @@ interface QuizViewProps {
   onSelectAnswer: (questionId: string, optionIndex: number) => void;
   onResetQuiz: () => void;
   onGoToFlashcards: () => void;
+  mathMode?: boolean;
+  defaultQuizCount?: QuizCount;
+  isRegenerating?: boolean;
+  regenError?: string | null;
+  onRegenerateQuiz?: (count: QuizCount) => void;
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
@@ -27,12 +37,31 @@ export default function QuizView({
   onSelectAnswer,
   onResetQuiz,
   onGoToFlashcards,
+  mathMode = false,
+  defaultQuizCount,
+  isRegenerating = false,
+  regenError = null,
+  onRegenerateQuiz,
 }: QuizViewProps) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [showResults, setShowResults] = useState(false);
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [selectedCount, setSelectedCount] = useState<QuizCount>(() => {
+    if (defaultQuizCount && QUIZ_COUNTS.includes(defaultQuizCount)) {
+      return defaultQuizCount;
+    }
+    const matching = QUIZ_COUNTS.find((count) => count === questions.length);
+    return matching ?? 5;
+  });
 
   const score = calculateQuizScore(questions, answers);
   const currentQuestion = questions[currentIdx];
+  const segmentGridClass =
+    questions.length <= 5
+      ? 'grid-cols-5 gap-2'
+      : questions.length === 15
+      ? 'grid-cols-5 gap-1.5 sm:grid-cols-[repeat(15,minmax(0,1fr))]'
+      : 'grid-cols-10 gap-1.5';
 
   function handleRetake() {
     onResetQuiz();
@@ -41,7 +70,7 @@ export default function QuizView({
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (showResults || !currentQuestion) return;
+    if (showResults || !currentQuestion || isRegenerating) return;
     const hasAnswered = typeof answers[currentQuestion.id] === 'number';
     if (!hasAnswered && ['1', '2', '3', '4'].includes(event.key)) {
       const idx = Number(event.key) - 1;
@@ -58,6 +87,99 @@ export default function QuizView({
       }
     }
   }
+
+  const renderRegenBar = (compact?: boolean) => {
+    if (!onRegenerateQuiz) return null;
+    return (
+      <div
+        className={`flex flex-col gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/85 ${
+          compact ? 'p-3' : 'p-4'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-[var(--ink)]">
+              Regenerate Quiz Only
+            </p>
+            <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+              Writes fresh questions without changing your summary, flashcards, or study plan.
+            </p>
+          </div>
+          {compact && (
+            <button
+              type="button"
+              onClick={() => setRegenOpen(false)}
+              aria-label="Close regenerate quiz options"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div
+            role="radiogroup"
+            aria-label="Number of quiz questions to generate"
+            className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-1"
+          >
+            {QUIZ_COUNTS.map((count) => {
+              const active = selectedCount === count;
+              return (
+                <button
+                  key={count}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={isRegenerating}
+                  onClick={() => setSelectedCount(count)}
+                  className={`font-mono-nums min-h-[32px] min-w-[38px] rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                    active
+                      ? 'bg-[var(--accent-soft)] text-[var(--ink)] ring-1 ring-[var(--accent)]/40'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {count}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            disabled={isRegenerating}
+            onClick={() => onRegenerateQuiz(selectedCount)}
+            className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {isRegenerating ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                <span>Building {selectedCount} Qs...</span>
+              </>
+            ) : (
+              <>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Build {selectedCount}-Q Quiz</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {regenError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--ink)]"
+          >
+            <AlertCircle
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--danger)]"
+              aria-hidden="true"
+            />
+            <span>{regenError}</span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (showResults) {
     const circumference = 2 * Math.PI * 40;
@@ -79,7 +201,7 @@ export default function QuizView({
         : 'Good baseline pass. Re-read the summary and flashcards, then retake.';
 
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
         {/* Mastery Score Card with Animated Ring */}
         <div className="flex flex-col items-start gap-5 rounded-2xl border border-[var(--border)] bg-[var(--canvas)] p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-5">
@@ -144,6 +266,8 @@ export default function QuizView({
           </div>
         </div>
 
+        {renderRegenBar(false)}
+
         {/* Review Breakdown */}
         <ol className="flex flex-col gap-3">
           {questions.map((q, idx) => {
@@ -155,11 +279,11 @@ export default function QuizView({
                 className="rounded-2xl border border-[var(--border)] bg-[var(--canvas)]/70 p-4"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <p className="text-sm font-semibold text-[var(--ink)]">
+                  <p className="min-w-0 flex-1 text-sm font-semibold text-[var(--ink)]">
                     <span className="font-mono-nums mr-2 text-[var(--ink-muted)]">
                       {idx + 1}.
                     </span>
-                    {q.question}
+                    <MathText text={q.question} enabled={mathMode} />
                   </p>
                   <span
                     className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${
@@ -185,18 +309,18 @@ export default function QuizView({
                     <p>
                       Your answer:{' '}
                       <span className="font-semibold text-[var(--danger)]">
-                        {q.options[picked]}
+                        <MathText text={q.options[picked]} enabled={mathMode} />
                       </span>
                     </p>
                   )}
                   <p>
                     Correct answer:{' '}
                     <span className="font-semibold text-[var(--success)]">
-                      {q.options[q.correctIndex]}
+                      <MathText text={q.options[q.correctIndex]} enabled={mathMode} />
                     </span>
                   </p>
                   <p className="pt-0.5 leading-relaxed text-[var(--ink-muted)]">
-                    {q.explanation}
+                    <MathText text={q.explanation} enabled={mathMode} />
                   </p>
                 </div>
               </li>
@@ -216,18 +340,44 @@ export default function QuizView({
 
   return (
     <div className="flex flex-col gap-5" onKeyDown={handleKeyDown}>
-      {/* Segmented Per-Question Tracker */}
+      {/* Segmented Per-Question Tracker + Regenerate Quiz Only Trigger */}
       <div className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-          <span className="font-mono-nums font-semibold text-[var(--ink)]">
-            Question {currentIdx + 1} of {questions.length}
-          </span>
-          <span className="font-mono-nums">
-            Score: {score.correct} / {score.answered} answered
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono-nums font-semibold text-[var(--ink)]">
+              Question {currentIdx + 1} of {questions.length}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-nums">
+              Score: {score.correct} / {score.answered}
+            </span>
+          </div>
+
+          {onRegenerateQuiz && (
+            <button
+              type="button"
+              disabled={isRegenerating}
+              onClick={() => setRegenOpen((prev) => !prev)}
+              aria-expanded={regenOpen}
+              className="flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--ink)] disabled:opacity-60"
+            >
+              {isRegenerating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{isRegenerating ? 'Regenerating...' : 'Regenerate Quiz'}</span>
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-5 gap-2" role="group" aria-label="Quiz progress">
+        {(regenOpen || regenError || isRegenerating) && renderRegenBar(true)}
+
+        <div
+          className={`grid ${segmentGridClass}`}
+          role="group"
+          aria-label="Quiz progress"
+        >
           {questions.map((q, idx) => {
             const ans = answers[q.id];
             const answered = typeof ans === 'number';
@@ -240,7 +390,7 @@ export default function QuizView({
                 onClick={() => setCurrentIdx(idx)}
                 aria-label={`Jump to question ${idx + 1}${answered ? (right ? ' (correct)' : ' (missed)') : ''}`}
                 aria-current={active ? 'true' : undefined}
-                className={`h-2 rounded-full transition-colors duration-200 ${
+                className={`h-2.5 rounded-full transition-colors duration-200 ${
                   answered
                     ? right
                       ? 'bg-[var(--success)]'
@@ -257,7 +407,7 @@ export default function QuizView({
 
       {/* Question Prompt */}
       <h3 className="font-display text-lg font-semibold leading-snug text-[var(--ink)] sm:text-[21px]">
-        {currentQuestion.question}
+        <MathText text={currentQuestion.question} enabled={mathMode} />
       </h3>
 
       {/* Option Cards */}
@@ -285,7 +435,7 @@ export default function QuizView({
             <button
               key={optIdx}
               type="button"
-              disabled={hasAnswered}
+              disabled={hasAnswered || isRegenerating}
               onClick={() => onSelectAnswer(currentQuestion.id, optIdx)}
               className={`flex min-h-[54px] w-full items-center gap-3.5 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-all duration-150 disabled:cursor-default ${optionStyle}`}
             >
@@ -300,7 +450,9 @@ export default function QuizView({
               >
                 {OPTION_LETTERS[optIdx]}
               </span>
-              <span className="flex-1 leading-snug">{option}</span>
+              <span className="min-w-0 flex-1 leading-snug">
+                <MathText text={option} enabled={mathMode} />
+              </span>
               {hasAnswered && isRightAnswer && (
                 <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--success)]">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -332,7 +484,7 @@ export default function QuizView({
               : 'border-[var(--danger-border)] bg-[var(--danger-soft)]'
           }`}
         >
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <p
               className={`flex items-center gap-1.5 text-sm font-semibold ${
                 isCorrect ? 'text-[var(--success)]' : 'text-[var(--danger)]'
@@ -353,7 +505,7 @@ export default function QuizView({
               )}
             </p>
             <p className="text-sm leading-relaxed text-[var(--ink)]">
-              {currentQuestion.explanation}
+              <MathText text={currentQuestion.explanation} enabled={mathMode} />
             </p>
           </div>
 

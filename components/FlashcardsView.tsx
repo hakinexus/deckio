@@ -11,17 +11,20 @@ import {
 } from 'lucide-react';
 import type { Flashcard } from '@/lib/study-types';
 import { shuffleItems, stepIndex } from '@/lib/study-utils';
+import MathText from '@/components/MathText';
 
 interface FlashcardsViewProps {
   cards: Flashcard[];
   knownIds: string[];
   onToggleKnown: (id: string) => void;
+  mathMode?: boolean;
 }
 
 export default function FlashcardsView({
   cards,
   knownIds,
   onToggleKnown,
+  mathMode = false,
 }: FlashcardsViewProps) {
   const [deck, setDeck] = useState<Flashcard[]>(cards);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -31,6 +34,13 @@ export default function FlashcardsView({
   const isKnown = activeCard ? knownIds.includes(activeCard.id) : false;
   const allMastered = deck.length > 0 && knownIds.length === deck.length;
   const masteryPct = deck.length ? Math.round((knownIds.length / deck.length) * 100) : 0;
+  const paddedCardNum = String(currentIndex + 1).padStart(2, '0');
+  const indexGridClass =
+    deck.length <= 5
+      ? 'grid-cols-5 gap-2'
+      : deck.length === 15
+      ? 'grid-cols-5 gap-1.5 sm:grid-cols-[repeat(15,minmax(0,1fr))]'
+      : 'grid-cols-10 gap-1.5';
 
   function goRelative(delta: number) {
     setIsFlipped(false);
@@ -107,7 +117,7 @@ export default function FlashcardsView({
         />
 
         {/* Active interactive card */}
-        <div className="flashcard-perspective relative z-10 h-[296px] w-full sm:h-[312px]">
+        <div className="flashcard-perspective relative z-10 h-[304px] w-full sm:h-[320px]">
           <button
             type="button"
             onClick={() => setIsFlipped((prev) => !prev)}
@@ -121,10 +131,10 @@ export default function FlashcardsView({
           >
             <div className={`flashcard-inner ${isFlipped ? 'is-flipped' : ''}`}>
               {/* Front */}
-              <div className="flashcard-face card-dot-texture flex flex-col justify-between gap-3 rounded-3xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-6 shadow-md sm:p-8">
+              <div className="flashcard-face card-dot-texture flex flex-col justify-between gap-3 overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-6 shadow-md sm:p-8">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[var(--accent-text)]">
-                    Question · 0{currentIndex + 1}
+                  <span className="font-mono-nums font-semibold text-[var(--accent-text)]">
+                    Question · {paddedCardNum}
                   </span>
                   {isKnown && (
                     <span className="inline-flex items-center gap-1 font-semibold text-[var(--success)]">
@@ -134,13 +144,19 @@ export default function FlashcardsView({
                   )}
                 </div>
 
-                <p className="my-auto py-1 font-display text-lg font-semibold leading-snug text-[var(--ink)] sm:text-[22px]">
-                  {activeCard.question}
-                </p>
+                <div className="my-auto py-1 font-display text-lg font-semibold leading-snug text-[var(--ink)] sm:text-[22px]">
+                  <MathText text={activeCard.question} enabled={mathMode} />
+                </div>
 
                 <div className="flex items-end justify-between gap-4 border-t border-[var(--border)] pt-3.5 text-xs text-[var(--ink-muted)]">
-                  <span className="leading-snug">
-                    {activeCard.hint ? `Hint: ${activeCard.hint}` : 'Think through your answer first'}
+                  <span className="min-w-0 leading-snug">
+                    {activeCard.hint ? (
+                      <>
+                        Hint: <MathText text={activeCard.hint} enabled={mathMode} />
+                      </>
+                    ) : (
+                      'Think through your answer first'
+                    )}
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[var(--ink-secondary)]">
                     <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -150,10 +166,10 @@ export default function FlashcardsView({
               </div>
 
               {/* Back */}
-              <div className="flashcard-face flashcard-back flex flex-col justify-between gap-3 rounded-3xl border border-[var(--accent)] bg-[var(--accent-soft)] p-6 shadow-lg sm:p-8">
+              <div className="flashcard-face flashcard-back flex flex-col justify-between gap-3 overflow-y-auto rounded-3xl border border-[var(--accent)] bg-[var(--accent-soft)] p-6 shadow-lg sm:p-8">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[var(--accent-text)]">
-                    Answer · 0{currentIndex + 1}
+                  <span className="font-mono-nums font-semibold text-[var(--accent-text)]">
+                    Answer · {paddedCardNum}
                   </span>
                   {isKnown && (
                     <span className="inline-flex items-center gap-1 font-semibold text-[var(--success)]">
@@ -163,9 +179,9 @@ export default function FlashcardsView({
                   )}
                 </div>
 
-                <p className="my-auto py-1 text-[15.5px] font-medium leading-relaxed text-[var(--ink)] sm:text-[17px]">
-                  {activeCard.answer}
-                </p>
+                <div className="my-auto py-1 text-[15.5px] font-medium leading-relaxed text-[var(--ink)] sm:text-[17px]">
+                  <MathText text={activeCard.answer} enabled={mathMode} />
+                </div>
 
                 <div className="flex items-center justify-between gap-2 border-t border-[var(--accent)]/25 pt-3.5 text-xs font-semibold text-[var(--accent-text)]">
                   <span>Click or press Space to flip</span>
@@ -218,7 +234,11 @@ export default function FlashcardsView({
 
       {/* Card Index Selector */}
       <div className="flex flex-col gap-2.5">
-        <div className="grid grid-cols-5 gap-2" role="group" aria-label="Jump to flashcard">
+        <div
+          className={`grid ${indexGridClass}`}
+          role="group"
+          aria-label="Jump to flashcard"
+        >
           {deck.map((card, idx) => {
             const active = idx === currentIndex;
             const known = knownIds.includes(card.id);
@@ -232,7 +252,7 @@ export default function FlashcardsView({
                 }}
                 aria-label={`Go to card ${idx + 1}${known ? ' (known)' : ''}`}
                 aria-current={active ? 'true' : undefined}
-                className={`h-2 rounded-full transition-all duration-200 ${
+                className={`h-2.5 rounded-full transition-all duration-200 ${
                   active
                     ? 'bg-[var(--accent)]'
                     : known
@@ -266,7 +286,9 @@ export default function FlashcardsView({
           className="flex items-center gap-3 rounded-2xl border border-[var(--success-border)] bg-[var(--success-soft)] px-4 py-3.5 text-sm font-semibold text-[var(--success)]"
         >
           <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>All 5 flashcards mastered. Test yourself in the Quiz tab next.</span>
+          <span>
+            All {deck.length} flashcards mastered. Test yourself in the Quiz tab next.
+          </span>
         </div>
       )}
     </div>

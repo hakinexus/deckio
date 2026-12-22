@@ -27,6 +27,10 @@ export type ThinkingChoice = 'low' | 'medium' | 'high';
 
 export type ApiThinkingLevel = 'medium' | 'high' | 'xhigh';
 
+export type FlashcardCount = 5 | 10 | 15 | 20 | 30;
+
+export type QuizCount = 5 | 10 | 15 | 20;
+
 export type GenerationStage =
   | 'preparing'
   | 'searching'
@@ -85,6 +89,9 @@ export interface StudyKit {
   sources?: GroundingSource[];
   thinkingChoice?: ThinkingChoice;
   webSearchUsed?: boolean;
+  mathMode?: boolean;
+  requestedFlashcardCount?: FlashcardCount;
+  requestedQuizCount?: QuizCount;
   generationMeta?: GenerationMeta;
 }
 
@@ -100,9 +107,11 @@ export type StudyTab = 'summary' | 'flashcards' | 'quiz' | 'plan';
 export type InputMode = 'text' | 'image';
 
 export interface UploadedImagePayload {
+  id?: string;
   base64: string;
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
   fileName?: string;
+  sizeBytes?: number;
 }
 
 export interface UploadedPdfPayload {
@@ -112,12 +121,25 @@ export interface UploadedPdfPayload {
   sizeBytes?: number;
 }
 
+export interface ExistingKitContext {
+  title: string;
+  subject: string;
+  summary: string[];
+  keyTerms: Array<{ term: string; definition: string }>;
+}
+
 export interface StudyApiRequest {
   notes?: string;
   image?: UploadedImagePayload;
+  images?: UploadedImagePayload[];
   pdf?: UploadedPdfPayload;
   studyMode?: StudyMode;
   thinkingChoice?: ThinkingChoice;
   useWebSearch?: boolean;
+  flashcardCount?: FlashcardCount;
+  quizCount?: QuizCount;
+  mathMode?: boolean;
+  action?: 'full' | 'quiz_only';
+  existingKitContext?: ExistingKitContext;
   stream?: boolean;
 }

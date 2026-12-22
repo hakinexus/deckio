@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
-import InputPanel from '@/components/InputPanel';
+import InputPanel, { type ImageAttachmentItem } from '@/components/InputPanel';
 import ResultsSkeleton from '@/components/ResultsSkeleton';
 import SummaryView from '@/components/SummaryView';
 import FlashcardsView from '@/components/FlashcardsView';
@@ -29,18 +29,25 @@ import {
   getThemeMeta,
 } from '@/lib/themes';
 import type {
+  FlashcardCount,
   GenerationProgressEvent,
   InputMode,
+  QuizCount,
+  QuizQuestion,
   SavedStudySession,
   StudyKit,
   StudyMode,
   StudyTab,
   ThinkingChoice,
-  UploadedImagePayload,
   UploadedPdfPayload,
 } from '@/lib/study-types';
 import {
+  MAX_COMBINED_UPLOAD_BYTES,
+  MAX_IMAGES_COUNT,
+  MAX_NOTES_LENGTH,
+  calculateCombinedUploadBytes,
   calculateQuizScore,
+  formatFileSize,
   formatStudyKitAsMarkdown,
   parseSseChunk,
   upsertSavedSession,
@@ -171,16 +178,23 @@ export default function StudyWorkbench() {
   const [studyMode, setStudyMode] = useState<StudyMode>('balanced');
   const [thinkingChoice, setThinkingChoice] = useState<ThinkingChoice>('medium');
   const [useWebSearch, setUseWebSearch] = useState(false);
+  const [flashcardCount, setFlashcardCount] = useState<FlashcardCount>(5);
+  const [quizCount, setQuizCount] = useState<QuizCount>(5);
+  const [mathMode, setMathMode] = useState(false);
   const [notes, setNotes] = useState('');
-  const [image, setImage] = useState<UploadedImagePayload | null>(null);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [images, setImages] = useState<ImageAttachmentItem[]>([]);
   const [pdf, setPdf] = useState<UploadedPdfPayload | null>(null);
   const [loadedTextFileName, setLoadedTextFileName] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<StudyTab>('summary');
   const [studyKit, setStudyKit] = useState<StudyKit | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [kitHasLiveSource, setKitHasLiveSource] = useState(false);
   const [kitVersion, setKitVersion] = useState(0);
+  const [quizVersion, setQuizVersion] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [isRegeneratingQuiz, setIsRegeneratingQuiz] = useState(false);
+  const [quizRegenError, setQuizRegenError] = useState<string | null>(null);
   const [generationProgress, setGenerationProgress] =
     useState<GenerationProgressEvent | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -197,6 +211,7 @@ export default function StudyWorkbench() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const historyMenuRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const quizAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     applyThemeToDom(themeId);
@@ -205,6 +220,7 @@ export default function StudyWorkbench() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      quizAbortRef.current?.abort();
     };
   }, []);
 
@@ -264,8 +280,7 @@ export default function StudyWorkbench() {
 
   function handleClearAll() {
     setNotes('');
-    setImage(null);
-    setImagePreviewUrl(null);
+    setImages([]);
     setPdf(null);
     setLoadedTextFileName(null);
     setValidationError(null);
@@ -278,9 +293,23 @@ export default function StudyWorkbench() {
   }
 
   function handleLoadSession(session: SavedStudySession) {
+    quizAbortRef.current?.abort();
+    quizAbortRef.current = null;
+    setIsRegeneratingQuiz(false);
+    setQuizRegenError(null);
     setStudyKit(session.kit);
+    setActiveSessionId(session.id);
+    setKitHasLiveSource(false);
     setStudyMode(session.studyMode);
+    if (session.kit.requestedFlashcardCount) {
+      setFlashcardCount(session.kit.requestedFlashcardCount);
+    }
+    if (session.kit.requestedQuizCount) {
+      setQuizCount(session.kit.requestedQuizCount);
+    }
+    setMathMode(Boolean(session.kit.mathMode));
     setKitVersion((prev) => prev + 1);
+    setQuizVersion((prev) => prev + 1);
     setKnownCardIds([]);
     setQuizAnswers({});
     setCompletedSteps([]);
@@ -292,6 +321,9 @@ export default function StudyWorkbench() {
 
   function handleDeleteSession(id: string) {
     writeHistory(savedSessions.filter((s) => s.id !== id));
+    if (activeSessionId === id) {
+      setActiveSessionId(null);
+    }
   }
 
   function handleDownloadMarkdown() {
@@ -323,35 +355,153 @@ export default function StudyWorkbench() {
   }
 
   function applyCompletedKit(kit: StudyKit) {
+    const session = buildSavedSession(kit, studyMode);
     setStudyKit(kit);
+    setActiveSessionId(session.id);
+    setKitHasLiveSource(true);
     setKitVersion((prev) => prev + 1);
+    setQuizVersion((prev) => prev + 1);
+    setQuizRegenError(null);
     setKnownCardIds([]);
     setQuizAnswers({});
     setCompletedSteps([]);
     setActiveTab('summary');
 
-    const session = buildSavedSession(kit, studyMode);
     writeHistory(upsertSavedSession(savedSessions, session));
+  }
+
+  async function handleRegenerateQuiz(targetCount: QuizCount) {
+    if (!studyKit) return;
+
+    quizAbortRef.current?.abort();
+    const controller = new AbortController();
+    quizAbortRef.current = controller;
+
+    setIsRegeneratingQuiz(true);
+    setQuizRegenError(null);
+
+    try {
+      const hasFiles = Boolean(pdf) || images.length > 0;
+      const trimmedNotes = notes.trim();
+      const useLiveSources = kitHasLiveSource && (hasFiles || trimmedNotes.length > 0);
+
+      const requestBody = {
+        action: 'quiz_only' as const,
+        quizCount: targetCount,
+        mathMode: Boolean(studyKit.mathMode),
+        studyMode,
+        thinkingChoice,
+        useWebSearch: false,
+        notes: useLiveSources && trimmedNotes ? trimmedNotes : undefined,
+        pdf: useLiveSources && pdf ? pdf : undefined,
+        images:
+          useLiveSources && images.length > 0
+            ? images.map((item) => item.payload)
+            : undefined,
+        existingKitContext: {
+          title: studyKit.title,
+          subject: studyKit.subject,
+          summary: studyKit.summary,
+          keyTerms: studyKit.keyTerms,
+        },
+      };
+
+      const response = await fetch('/api/study', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+
+      const data = (await response.json().catch(() => null)) as
+        | { quiz?: QuizQuestion[]; requestedQuizCount?: QuizCount; error?: string }
+        | null;
+
+      if (!response.ok || !Array.isArray(data?.quiz) || data.quiz.length === 0) {
+        setQuizRegenError(
+          data?.error || 'Could not regenerate quiz questions right now. Please try again.'
+        );
+        return;
+      }
+
+      const updatedKit: StudyKit = {
+        ...studyKit,
+        quiz: data.quiz,
+        requestedQuizCount: data.requestedQuizCount ?? targetCount,
+      };
+
+      setStudyKit(updatedKit);
+      setQuizCount(data.requestedQuizCount ?? targetCount);
+      setQuizAnswers({});
+      setQuizVersion((prev) => prev + 1);
+
+      if (activeSessionId) {
+        const nextHistory = savedSessions.map((session) =>
+          session.id === activeSessionId ? { ...session, kit: updatedKit } : session
+        );
+        writeHistory(nextHistory);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (controller.signal.aborted) return;
+      setQuizRegenError(
+        'Could not reach the StudySnap AI server. Check your connection and try again.'
+      );
+    } finally {
+      if (quizAbortRef.current === controller) {
+        quizAbortRef.current = null;
+        setIsRegeneratingQuiz(false);
+      }
+    }
   }
 
   async function handleGenerate() {
     setValidationError(null);
     setApiError(null);
+    setQuizRegenError(null);
 
-    if (mode === 'text') {
-      const check = validateTextNotes(notes);
-      if (!check.valid) {
-        setValidationError(check.error);
+    const hasFiles = Boolean(pdf) || images.length > 0;
+    const trimmedNotes = notes.trim();
+
+    if (!hasFiles) {
+      if (mode === 'text' || trimmedNotes.length > 0) {
+        const check = validateTextNotes(notes);
+        if (!check.valid) {
+          setValidationError(check.error);
+          return;
+        }
+      } else {
+        setValidationError(
+          'Please attach a PDF, .txt file, or photo, or switch to Paste Notes.'
+        );
         return;
       }
-    } else if (!image && !pdf) {
-      setValidationError(
-        'Please upload a PDF, .txt file, or photo of your notes, or switch to Paste Notes.'
+    } else {
+      if (notes.length > MAX_NOTES_LENGTH) {
+        setValidationError(
+          `Notes are too long (${notes.length.toLocaleString()} / ${MAX_NOTES_LENGTH.toLocaleString()} chars).`
+        );
+        return;
+      }
+      const totalBytes = calculateCombinedUploadBytes(
+        pdf,
+        images.map((item) => item.payload)
       );
-      return;
+      if (totalBytes > MAX_COMBINED_UPLOAD_BYTES) {
+        setValidationError(
+          `Combined uploads are ${formatFileSize(totalBytes)}, over the ${formatFileSize(
+            MAX_COMBINED_UPLOAD_BYTES
+          )} limit. Remove a file to continue.`
+        );
+        return;
+      }
     }
 
     abortRef.current?.abort();
+    quizAbortRef.current?.abort();
+    quizAbortRef.current = null;
+    setIsRegeneratingQuiz(false);
+
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -359,11 +509,11 @@ export default function StudyWorkbench() {
     setGenerationProgress({
       stage: 'preparing',
       label: useWebSearch
-        ? 'Checking notes & live search (max 1)'
-        : 'Reading and validating your notes',
+        ? 'Checking materials & live search (max 1)'
+        : 'Reading and validating your materials',
       detail: useWebSearch
-        ? 'Auto-continues from your notes if search quota is hit.'
-        : 'Building directly from your notes with Gemini 4 Helium.',
+        ? 'Auto-continues from your materials if search quota is hit.'
+        : `Building ${flashcardCount} flashcards & ${quizCount} quiz questions with Gemini 4 Helium.`,
       elapsedMs: 0,
       searchQueriesUsed: 0,
       searchFallback: false,
@@ -374,32 +524,18 @@ export default function StudyWorkbench() {
     }
 
     try {
-      const payload =
-        mode === 'image' && pdf
-          ? {
-              pdf,
-              notes: notes.trim() || undefined,
-              studyMode,
-              thinkingChoice,
-              useWebSearch,
-              stream: true,
-            }
-          : mode === 'image' && image
-          ? {
-              image,
-              notes: notes.trim() || undefined,
-              studyMode,
-              thinkingChoice,
-              useWebSearch,
-              stream: true,
-            }
-          : {
-              notes: notes.trim(),
-              studyMode,
-              thinkingChoice,
-              useWebSearch,
-              stream: true,
-            };
+      const payload = {
+        notes: trimmedNotes || undefined,
+        pdf: pdf || undefined,
+        images: images.length > 0 ? images.map((item) => item.payload) : undefined,
+        studyMode,
+        thinkingChoice,
+        useWebSearch,
+        flashcardCount,
+        quizCount,
+        mathMode,
+        stream: true,
+      };
 
       const response = await fetch('/api/study', {
         method: 'POST',
@@ -670,21 +806,17 @@ export default function StudyWorkbench() {
                 onModeChange={setMode}
                 notes={notes}
                 onNotesChange={setNotes}
-                image={image}
-                imagePreviewUrl={imagePreviewUrl}
-                onImageSelected={(payload, previewUrl) => {
-                  setPdf(null);
-                  setImage(payload);
-                  setImagePreviewUrl(previewUrl);
+                images={images}
+                onImageAdded={(item) => {
+                  setImages((prev) =>
+                    prev.length >= MAX_IMAGES_COUNT ? prev : [...prev, item]
+                  );
                 }}
-                onImageClear={() => {
-                  setImage(null);
-                  setImagePreviewUrl(null);
+                onImageRemove={(id) => {
+                  setImages((prev) => prev.filter((item) => item.id !== id));
                 }}
                 pdf={pdf}
                 onPdfSelected={(payload) => {
-                  setImage(null);
-                  setImagePreviewUrl(null);
                   setPdf(payload);
                 }}
                 onPdfClear={() => {
@@ -692,9 +824,6 @@ export default function StudyWorkbench() {
                 }}
                 loadedTextFileName={loadedTextFileName}
                 onTextFileLoaded={(content, fileName) => {
-                  setPdf(null);
-                  setImage(null);
-                  setImagePreviewUrl(null);
                   setNotes(content);
                   setLoadedTextFileName(fileName);
                   setMode('text');
@@ -711,6 +840,12 @@ export default function StudyWorkbench() {
                 onThinkingChoiceChange={setThinkingChoice}
                 useWebSearch={useWebSearch}
                 onUseWebSearchChange={setUseWebSearch}
+                flashcardCount={flashcardCount}
+                onFlashcardCountChange={setFlashcardCount}
+                quizCount={quizCount}
+                onQuizCountChange={setQuizCount}
+                mathMode={mathMode}
+                onMathModeChange={setMathMode}
                 textareaRef={textareaRef}
               />
             </div>
@@ -729,6 +864,7 @@ export default function StudyWorkbench() {
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-[var(--accent-text)]">
                           {studyKit.subject} · {studyMode}
+                          {studyKit.mathMode ? ' · Math' : ''}
                           {studyKit.thinkingChoice ? ` · ${studyKit.thinkingChoice} thinking` : ''}
                           {studyKit.generationMeta?.durationMs
                             ? ` · ${Math.max(1, Math.round(studyKit.generationMeta.durationMs / 1000))}s`
@@ -831,6 +967,8 @@ export default function StudyWorkbench() {
                     activeTab={activeTab}
                     useWebSearch={useWebSearch}
                     thinkingChoice={thinkingChoice}
+                    flashcardCount={flashcardCount}
+                    quizCount={quizCount}
                     progress={generationProgress}
                     onCancel={handleCancelGenerate}
                   />
@@ -924,10 +1062,10 @@ export default function StudyWorkbench() {
                             </div>
                           </div>
                           <p className="font-display text-sm font-semibold text-[var(--ink)]">
-                            5 Flip Flashcards
+                            {flashcardCount} Flip Flashcards
                           </p>
                           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                            Stacked 3D deck with hints, shuffle, keyboard controls, and mastery bar.
+                            Stacked 3D deck (5 to 30 cards) with hints, shuffle, keyboard controls, and mastery bar.
                           </p>
                         </button>
 
@@ -955,10 +1093,10 @@ export default function StudyWorkbench() {
                             </div>
                           </div>
                           <p className="font-display text-sm font-semibold text-[var(--ink)]">
-                            Scored 5-Question Quiz
+                            Scored {quizCount}-Question Quiz
                           </p>
                           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                            Instant feedback, rationales, and an animated score ring review.
+                            5 to 20 MCQs with instant feedback, score ring review, and quiz-only regeneration.
                           </p>
                         </button>
 
@@ -1029,6 +1167,7 @@ export default function StudyWorkbench() {
                           key={`fc-${kitVersion}`}
                           cards={studyKit.flashcards}
                           knownIds={knownCardIds}
+                          mathMode={Boolean(studyKit.mathMode)}
                           onToggleKnown={(id) =>
                             setKnownCardIds((prev) =>
                               prev.includes(id)
@@ -1040,9 +1179,14 @@ export default function StudyWorkbench() {
                       )}
                       {activeTab === 'quiz' && (
                         <QuizView
-                          key={`qz-${kitVersion}`}
+                          key={`qz-${kitVersion}-${quizVersion}`}
                           questions={studyKit.quiz}
                           answers={quizAnswers}
+                          mathMode={Boolean(studyKit.mathMode)}
+                          defaultQuizCount={studyKit.requestedQuizCount ?? quizCount}
+                          isRegenerating={isRegeneratingQuiz}
+                          regenError={quizRegenError}
+                          onRegenerateQuiz={handleRegenerateQuiz}
                           onSelectAnswer={(qId, idx) =>
                             setQuizAnswers((prev) => ({ ...prev, [qId]: idx }))
                           }
@@ -1055,6 +1199,7 @@ export default function StudyWorkbench() {
                           key={`pl-${kitVersion}`}
                           steps={studyKit.studyPlan}
                           completedSteps={completedSteps}
+                          mathMode={Boolean(studyKit.mathMode)}
                           onToggleStep={(num) =>
                             setCompletedSteps((prev) =>
                               prev.includes(num)

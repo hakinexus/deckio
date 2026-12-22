@@ -14,6 +14,8 @@ interface ResultsSkeletonProps {
   activeTab: StudyTab;
   useWebSearch?: boolean;
   thinkingChoice: ThinkingChoice;
+  flashcardCount?: number;
+  quizCount?: number;
   progress: GenerationProgressEvent | null;
   onCancel?: () => void;
 }
@@ -42,6 +44,8 @@ export default function ResultsSkeleton({
   activeTab,
   useWebSearch = false,
   thinkingChoice,
+  flashcardCount = 5,
+  quizCount = 5,
   progress,
   onCancel,
 }: ResultsSkeletonProps) {
@@ -117,14 +121,18 @@ export default function ResultsSkeleton({
     },
     {
       id: 'flashcards',
-      label: '5 flashcards',
-      meta: counts && counts.flashcards > 0 ? `${counts.flashcards}/5` : undefined,
+      label: `${flashcardCount} flashcards`,
+      meta:
+        counts && counts.flashcards > 0
+          ? `${counts.flashcards}/${flashcardCount}`
+          : undefined,
       status: currentStage === 'writing_flashcards' ? 'active' : rank > 5 ? 'done' : 'pending',
     },
     {
       id: 'quiz',
-      label: '5 quiz questions',
-      meta: counts && counts.quiz > 0 ? `${counts.quiz}/5` : undefined,
+      label: `${quizCount} quiz questions`,
+      meta:
+        counts && counts.quiz > 0 ? `${counts.quiz}/${quizCount}` : undefined,
       status: currentStage === 'writing_quiz' ? 'active' : rank > 6 ? 'done' : 'pending',
     },
     {

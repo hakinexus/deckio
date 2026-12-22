@@ -11,12 +11,14 @@ import {
 } from 'lucide-react';
 import type { StudyPlanStep } from '@/lib/study-types';
 import { formatCountdown } from '@/lib/study-utils';
+import MathText from '@/components/MathText';
 
 interface StudyPlanViewProps {
   steps: StudyPlanStep[];
   completedSteps: number[];
   onToggleStep: (stepNumber: number) => void;
   onResetPlan: () => void;
+  mathMode?: boolean;
 }
 
 export default function StudyPlanView({
@@ -24,6 +26,7 @@ export default function StudyPlanView({
   completedSteps,
   onToggleStep,
   onResetPlan,
+  mathMode = false,
 }: StudyPlanViewProps) {
   const [activeTimerStep, setActiveTimerStep] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -182,7 +185,7 @@ export default function StudyPlanView({
                       isDone ? 'text-[var(--ink-muted)] line-through' : 'text-[var(--ink)]'
                     }`}
                   >
-                    {step.title}
+                    <MathText text={step.title} enabled={mathMode} />
                   </button>
 
                   {/* Built-in Step Focus Timer */}
@@ -228,11 +231,11 @@ export default function StudyPlanView({
                     isDone ? 'text-[var(--ink-muted)]' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
-                  {step.action}
+                  <MathText text={step.action} enabled={mathMode} />
                 </p>
 
                 <p className="mt-2 text-xs font-medium text-[var(--accent-text)]">
-                  Goal: {step.focusGoal}
+                  Goal: <MathText text={step.focusGoal} enabled={mathMode} />
                 </p>
               </div>
             </li>

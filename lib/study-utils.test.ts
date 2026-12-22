@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  calculateCombinedUploadBytes,
   calculateQuizScore,
   classifyUploadFile,
   countWords,
@@ -13,12 +14,16 @@ import {
   formatSseEvent,
   formatStudyKitAsMarkdown,
   mapThinkingChoiceToApiLevel,
+  normalizeFlashcardCount,
+  normalizeQuizCount,
   normalizeStudyMode,
   normalizeThinkingChoice,
+  parseAndValidateQuizOnly,
   parseAndValidateStudyKit,
   parseSseChunk,
   sanitizeGroundingSources,
   shuffleItems,
+  splitMathSegments,
   stepIndex,
   upsertSavedSession,
   validateTextFileContent,
@@ -370,4 +375,71 @@ test('validateTextFileContent strips BOM and validates bounds', () => {
   assert.equal(validateTextFileContent('   ').valid, false);
   assert.equal(validateTextFileContent('short').valid, false);
   assert.equal(validateTextFileContent('a'.repeat(20001)).valid, false);
+});
+
+test('normalizeFlashcardCount and normalizeQuizCount enforce exact supported tiers', () => {
+  assert.equal(normalizeFlashcardCount(5), 5);
+  assert.equal(normalizeFlashcardCount(10), 10);
+  assert.equal(normalizeFlashcardCount(15), 15);
+  assert.equal(normalizeFlashcardCount(20), 20);
+  assert.equal(normalizeFlashcardCount(30), 30);
+  assert.equal(normalizeFlashcardCount(25), 5);
+  assert.equal(normalizeFlashcardCount(99), 5);
+
+  assert.equal(normalizeQuizCount(5), 5);
+  assert.equal(normalizeQuizCount(10), 10);
+  assert.equal(normalizeQuizCount(15), 15);
+  assert.equal(normalizeQuizCount(20), 20);
+  assert.equal(normalizeQuizCount(30), 5);
+});
+
+test('calculateCombinedUploadBytes sums PDF and multiple image payloads accurately', () => {
+  const total = calculateCombinedUploadBytes(
+    { sizeBytes: 1200 },
+    [{ sizeBytes: 800 }, { base64: 'YWJjZA==' }]
+  );
+  assert.equal(total, 2004);
+});
+
+test('parseAndValidateQuizOnly accepts dynamic quiz counts and rejects invalid entries', () => {
+  const questions = VALID_SAMPLE_KIT.quiz;
+  const parsed = parseAndValidateQuizOnly({ quiz: questions }, 5);
+  assert.equal(parsed.length, 5);
+  assert.equal(parsed[0].id, 'q-1');
+  assert.throws(() => parseAndValidateQuizOnly({ quiz: questions.slice(0, 2) }, 5));
+
+  const namedQuestions = questions.map((q) => ({
+    question: q.question,
+    optionA: `$x = 1$ (${q.options[0]})`,
+    optionB: `$x = 2$ (${q.options[1]})`,
+    optionC: `$x = 3$ (${q.options[2]})`,
+    optionD: `$x = 4$ (${q.options[3]})`,
+    correctIndex: q.correctIndex,
+    explanation: q.explanation,
+  }));
+  const parsedNamed = parseAndValidateQuizOnly({ quiz: namedQuestions }, 5);
+  assert.equal(parsedNamed.length, 5);
+  assert.ok(parsedNamed[0].options[0].startsWith('$x = 1$'));
+  assert.equal(parsedNamed[0].options.length, 4);
+});
+
+test('splitMathSegments parses inline and display LaTeX while ignoring currency amounts', () => {
+  assert.deepEqual(splitMathSegments('Cost is $5 or $10 total.'), [
+    { type: 'text', value: 'Cost is $5 or $10 total.' },
+  ]);
+
+  assert.deepEqual(splitMathSegments('Use $E = mc^2$ and $$a^2 + b^2 = c^2$$!'), [
+    { type: 'text', value: 'Use ' },
+    { type: 'inline', value: 'E = mc^2' },
+    { type: 'text', value: ' and ' },
+    { type: 'display', value: 'a^2 + b^2 = c^2' },
+    { type: 'text', value: '!' },
+  ]);
+
+  assert.deepEqual(splitMathSegments('Water is \\(H_2O\\) and \\[\nF = ma\n\\]'), [
+    { type: 'text', value: 'Water is ' },
+    { type: 'inline', value: 'H_2O' },
+    { type: 'text', value: ' and ' },
+    { type: 'display', value: 'F = ma' },
+  ]);
 });

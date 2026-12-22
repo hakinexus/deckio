@@ -1,9 +1,11 @@
 import type {
   ApiThinkingLevel,
   Flashcard,
+  FlashcardCount,
   GenerationCounts,
   GenerationStage,
   GroundingSource,
+  QuizCount,
   QuizQuestion,
   SavedStudySession,
   StudyKit,
@@ -14,10 +16,14 @@ import type {
   UploadedPdfPayload,
 } from './study-types';
 
+export const FLASHCARD_COUNTS: readonly FlashcardCount[] = [5, 10, 15, 20, 30];
+export const QUIZ_COUNTS: readonly QuizCount[] = [5, 10, 15, 20];
 export const MAX_NOTES_LENGTH = 20000;
 export const MIN_NOTES_LENGTH = 20;
-export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded limit
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded limit per image
+export const MAX_IMAGES_COUNT = 3; // Up to 3 photos combined
 export const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB decoded limit
+export const MAX_COMBINED_UPLOAD_BYTES = 16 * 1024 * 1024; // 16 MB combined across PDF + photos
 export const MAX_TXT_BYTES = 2 * 1024 * 1024; // 2 MB raw file size cap
 export const MAX_SAVED_SESSIONS = 8;
 export const ALLOWED_IMAGE_MIME_TYPES = new Set<string>([
@@ -40,6 +46,156 @@ export function normalizeThinkingChoice(value: unknown): ThinkingChoice {
     return value;
   }
   return 'medium';
+}
+
+export function normalizeFlashcardCount(value: unknown): FlashcardCount {
+  if (value === 5 || value === 10 || value === 15 || value === 20 || value === 30) {
+    return value;
+  }
+  return 5;
+}
+
+export function normalizeQuizCount(value: unknown): QuizCount {
+  if (value === 5 || value === 10 || value === 15 || value === 20) {
+    return value;
+  }
+  return 5;
+}
+
+export function calculateCombinedUploadBytes(
+  pdf: { sizeBytes?: number; base64?: string } | null | undefined,
+  images: Array<{ sizeBytes?: number; base64?: string }>
+): number {
+  const pdfBytes = pdf
+    ? typeof pdf.sizeBytes === 'number'
+      ? pdf.sizeBytes
+      : pdf.base64
+      ? estimateBase64Bytes(pdf.base64)
+      : 0
+    : 0;
+  const imgBytes = images.reduce((sum, img) => {
+    if (typeof img.sizeBytes === 'number') return sum + img.sizeBytes;
+    return sum + (img.base64 ? estimateBase64Bytes(img.base64) : 0);
+  }, 0);
+  return pdfBytes + imgBytes;
+}
+
+export interface MathSegment {
+  type: 'text' | 'inline' | 'display';
+  value: string;
+}
+
+/**
+ * Safely splits prose and LaTeX math expressions ($$...$$, \[...\], $...$, \(...\))
+ * without treating ordinary currency values like "$5 or $10" as math.
+ */
+export function splitMathSegments(input: string): MathSegment[] {
+  if (!input) return [];
+  const segments: MathSegment[] = [];
+  let i = 0;
+  let textStart = 0;
+
+  const pushText = (end: number) => {
+    if (end > textStart) {
+      segments.push({ type: 'text', value: input.slice(textStart, end) });
+    }
+  };
+
+  while (i < input.length) {
+    // Display $$...$$
+    if (input[i] === '$' && input[i + 1] === '$') {
+      const close = input.indexOf('$$', i + 2);
+      if (close !== -1) {
+        const expr = input.slice(i + 2, close).trim();
+        if (expr.length > 0) {
+          pushText(i);
+          segments.push({ type: 'display', value: expr });
+          i = close + 2;
+          textStart = i;
+          continue;
+        }
+      }
+      i += 2;
+      continue;
+    }
+
+    // Display \[...\]
+    if (input[i] === '\\' && input[i + 1] === '[') {
+      const close = input.indexOf('\\]', i + 2);
+      if (close !== -1) {
+        const expr = input.slice(i + 2, close).trim();
+        if (expr.length > 0) {
+          pushText(i);
+          segments.push({ type: 'display', value: expr });
+          i = close + 2;
+          textStart = i;
+          continue;
+        }
+      }
+      i += 2;
+      continue;
+    }
+
+    // Inline \(...\)
+    if (input[i] === '\\' && input[i + 1] === '(') {
+      const close = input.indexOf('\\)', i + 2);
+      if (close !== -1) {
+        const expr = input.slice(i + 2, close).trim();
+        if (expr.length > 0) {
+          pushText(i);
+          segments.push({ type: 'inline', value: expr });
+          i = close + 2;
+          textStart = i;
+          continue;
+        }
+      }
+      i += 2;
+      continue;
+    }
+
+    // Inline $...$ (skip escaped \$, whitespace right after opening $, and pure currency digits)
+    if (input[i] === '$' && input[i - 1] !== '\\') {
+      const next = input[i + 1];
+      if (!next || /\s/.test(next) || next === '$') {
+        i += 1;
+        continue;
+      }
+      let close = i + 1;
+      while (close < input.length) {
+        if (input[close] === '$' && input[close - 1] !== '\\') break;
+        if (input[close] === '\n') {
+          close = -1;
+          break;
+        }
+        close += 1;
+      }
+      if (close !== -1 && close < input.length) {
+        const rawInner = input.slice(i + 1, close);
+        const endsWithSpace = /\s$/.test(rawInner);
+        const prevChar = i > 0 ? input[i - 1] : '';
+        const nextAfterClose = input[close + 1] ?? '';
+        const looksLikeCurrency =
+          /^\d+(?:,\d{3})*(?:\.\d+)?$/.test(rawInner.trim()) &&
+          !/[a-zA-Z\\^_=+\-*/]/.test(rawInner);
+        const hasDigitAfter = /\d/.test(nextAfterClose);
+        const hasWordBefore = /[0-9]/.test(prevChar);
+        if (!endsWithSpace && !looksLikeCurrency && !hasDigitAfter && !hasWordBefore && rawInner.trim().length > 0) {
+          pushText(i);
+          segments.push({ type: 'inline', value: rawInner.trim() });
+          i = close + 1;
+          textStart = i;
+          continue;
+        }
+      }
+      i += 1;
+      continue;
+    }
+
+    i += 1;
+  }
+
+  pushText(input.length);
+  return segments;
 }
 
 export function mapThinkingChoiceToApiLevel(choice: ThinkingChoice): ApiThinkingLevel {
@@ -171,10 +327,15 @@ function sliceArrayAfterKey(text: string, key: string): string | null {
   return text.slice(bracketIdx);
 }
 
-export function detectJsonProgress(partialJson: string): {
+export function detectJsonProgress(
+  partialJson: string,
+  targets?: { flashcardCount?: number; quizCount?: number }
+): {
   stage: GenerationStage;
   counts: GenerationCounts;
 } {
+  const maxFlashcards = targets?.flashcardCount ?? 5;
+  const maxQuiz = targets?.quizCount ?? 5;
   const cleaned = extractJsonText(partialJson);
   const summarySlice = sliceArrayAfterKey(cleaned, 'summary');
   const termsSlice = sliceArrayAfterKey(cleaned, 'keyTerms');
@@ -185,8 +346,8 @@ export function detectJsonProgress(partialJson: string): {
   const counts: GenerationCounts = {
     summary: summarySlice ? Math.min(5, countJsonStringItems(summarySlice)) : 0,
     keyTerms: termsSlice ? Math.min(6, countJsonObjectItems(termsSlice)) : 0,
-    flashcards: cardsSlice ? Math.min(5, countJsonObjectItems(cardsSlice)) : 0,
-    quiz: quizSlice ? Math.min(5, countJsonObjectItems(quizSlice)) : 0,
+    flashcards: cardsSlice ? Math.min(maxFlashcards, countJsonObjectItems(cardsSlice)) : 0,
+    quiz: quizSlice ? Math.min(maxQuiz, countJsonObjectItems(quizSlice)) : 0,
     studyPlan: planSlice ? Math.min(3, countJsonObjectItems(planSlice)) : 0,
   };
 
@@ -321,6 +482,7 @@ export function validateUploadedImage(
       base64,
       mimeType: mimeType as UploadedImagePayload['mimeType'],
       fileName,
+      sizeBytes: byteSize,
     },
   };
 }
@@ -424,7 +586,66 @@ function asCleanString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value.trim() : fallback;
 }
 
-export function parseAndValidateStudyKit(raw: unknown): StudyKit {
+function parseQuizArray(rawQuiz: unknown, expectedQuiz: number): QuizQuestion[] {
+  const arr = Array.isArray(rawQuiz) ? rawQuiz : [];
+  const quiz: QuizQuestion[] = arr
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const q = item as Record<string, unknown>;
+      const question = asCleanString(q.question);
+
+      const namedOpts = [
+        asCleanString(q.optionA),
+        asCleanString(q.optionB),
+        asCleanString(q.optionC),
+        asCleanString(q.optionD),
+      ];
+      const hasAllNamedOpts = namedOpts.every((opt) => opt.length > 0);
+      const rawOpts = hasAllNamedOpts
+        ? namedOpts
+        : Array.isArray(q.options)
+        ? q.options.map((o) => asCleanString(o)).filter(Boolean)
+        : [];
+
+      const correctIndex =
+        typeof q.correctIndex === 'number' && Number.isInteger(q.correctIndex) ? q.correctIndex : -1;
+      const explanation = asCleanString(q.explanation);
+      if (!question || rawOpts.length !== 4 || correctIndex < 0 || correctIndex > 3) return null;
+      return {
+        id: `q-${idx + 1}`,
+        question,
+        options: [rawOpts[0], rawOpts[1], rawOpts[2], rawOpts[3]] as [string, string, string, string],
+        correctIndex,
+        explanation: explanation || 'Review this concept in your summary and flashcards.',
+      };
+    })
+    .filter((item): item is QuizQuestion => item !== null)
+    .slice(0, expectedQuiz);
+
+  const minRequired = Math.max(1, Math.min(expectedQuiz, expectedQuiz <= 5 ? expectedQuiz : expectedQuiz - 2));
+  if (quiz.length < minRequired) {
+    throw new Error(
+      `Generated quiz did not include enough valid multiple-choice questions (expected ${expectedQuiz}).`
+    );
+  }
+  return quiz;
+}
+
+export function parseAndValidateQuizOnly(raw: unknown, expectedQuiz: QuizCount = 5): QuizQuestion[] {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('The AI response was not a valid quiz object.');
+  }
+  const obj = raw as Record<string, unknown>;
+  return parseQuizArray(obj.quiz, expectedQuiz);
+}
+
+export function parseAndValidateStudyKit(
+  raw: unknown,
+  options?: { expectedFlashcards?: FlashcardCount; expectedQuiz?: QuizCount }
+): StudyKit {
+  const expectedFlashcards = options?.expectedFlashcards ?? 5;
+  const expectedQuiz = options?.expectedQuiz ?? 5;
+
   if (!raw || typeof raw !== 'object') {
     throw new Error('The AI response was not a valid study kit object.');
   }
@@ -454,7 +675,7 @@ export function parseAndValidateStudyKit(raw: unknown): StudyKit {
       return { term, definition };
     })
     .filter((item): item is { term: string; definition: string } => item !== null)
-    .slice(0, 6);
+    .slice(0, 8);
 
   const rawFlashcards = Array.isArray(obj.flashcards) ? obj.flashcards : [];
   const flashcards: Flashcard[] = rawFlashcards
@@ -473,37 +694,17 @@ export function parseAndValidateStudyKit(raw: unknown): StudyKit {
       };
     })
     .filter((item): item is Flashcard => item !== null)
-    .slice(0, 5);
+    .slice(0, expectedFlashcards);
 
-  if (flashcards.length < 5) {
-    throw new Error('Generated flashcards did not include all 5 cards.');
+  const minFlashcards = Math.max(
+    1,
+    Math.min(expectedFlashcards, expectedFlashcards <= 5 ? expectedFlashcards : expectedFlashcards - 2)
+  );
+  if (flashcards.length < minFlashcards) {
+    throw new Error(`Generated flashcards did not include enough cards (expected ${expectedFlashcards}).`);
   }
 
-  const rawQuiz = Array.isArray(obj.quiz) ? obj.quiz : [];
-  const quiz: QuizQuestion[] = rawQuiz
-    .map((item, idx) => {
-      if (!item || typeof item !== 'object') return null;
-      const q = item as Record<string, unknown>;
-      const question = asCleanString(q.question);
-      const rawOpts = Array.isArray(q.options) ? q.options.map((o) => asCleanString(o)).filter(Boolean) : [];
-      const correctIndex =
-        typeof q.correctIndex === 'number' && Number.isInteger(q.correctIndex) ? q.correctIndex : -1;
-      const explanation = asCleanString(q.explanation);
-      if (!question || rawOpts.length !== 4 || correctIndex < 0 || correctIndex > 3) return null;
-      return {
-        id: `q-${idx + 1}`,
-        question,
-        options: [rawOpts[0], rawOpts[1], rawOpts[2], rawOpts[3]] as [string, string, string, string],
-        correctIndex,
-        explanation: explanation || 'Review this concept in your summary and flashcards.',
-      };
-    })
-    .filter((item): item is QuizQuestion => item !== null)
-    .slice(0, 5);
-
-  if (quiz.length < 5) {
-    throw new Error('Generated quiz did not include 5 valid multiple-choice questions.');
-  }
+  const quiz = parseQuizArray(obj.quiz, expectedQuiz);
 
   const rawPlan = Array.isArray(obj.studyPlan) ? obj.studyPlan : [];
   const studyPlan: StudyPlanStep[] = rawPlan
