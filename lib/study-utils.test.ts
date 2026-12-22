@@ -14,6 +14,7 @@ import {
   formatSseEvent,
   formatStudyKitAsMarkdown,
   mapThinkingChoiceToApiLevel,
+  MAX_PDF_BYTES,
   normalizeFlashcardCount,
   normalizeQuizCount,
   normalizeStudyMode,
@@ -21,6 +22,7 @@ import {
   parseAndValidateQuizOnly,
   parseAndValidateStudyKit,
   parseSseChunk,
+  resolveGeminiApiKeys,
   sanitizeGroundingSources,
   shuffleItems,
   splitMathSegments,
@@ -363,6 +365,18 @@ test('validateUploadedPdf validates MIME, base64, and PDF magic header', () => {
     validateUploadedPdf({ mimeType: 'text/plain', base64: validBase64 }).valid,
     false
   );
+
+  // Rejects PDFs larger than 4.3 MB
+  const overLimitBytes = MAX_PDF_BYTES + 1024;
+  const oversizedPdf = Buffer.concat([
+    Buffer.from('%PDF-1.4\n'),
+    Buffer.alloc(overLimitBytes, 65),
+  ]).toString('base64');
+  const oversizedResult = validateUploadedPdf({
+    mimeType: 'application/pdf',
+    base64: oversizedPdf,
+  });
+  assert.equal(oversizedResult.valid, false);
 });
 
 test('validateTextFileContent strips BOM and validates bounds', () => {
@@ -442,4 +456,27 @@ test('splitMathSegments parses inline and display LaTeX while ignoring currency 
     { type: 'text', value: ' and ' },
     { type: 'display', value: 'F = ma' },
   ]);
+});
+
+test('resolveGeminiApiKeys resolves numbered keys in order, deduplicates, and ignores placeholders', () => {
+  assert.equal(MAX_PDF_BYTES, Math.floor(4.3 * 1024 * 1024));
+
+  const keys = resolveGeminiApiKeys({
+    GEMINI_API_KEY: 'MY_GEMINI_API_KEY',
+    GEMINI_API_KEY10: 'key-10',
+    GEMINI_API_KEY2: 'key-2',
+    GEMINI_API_KEY1: 'key-1',
+    GEMINI_API_KEY3: 'key-3',
+    GEMINI_API_KEY_4: 'key-4',
+    GEMINI_API_KEYS: 'key-2, key-5\nYOUR_GEMINI_API_KEY_HERE; key-6',
+  });
+
+  assert.deepEqual(keys, ['key-1', 'key-2', 'key-3', 'key-4', 'key-10', 'key-5', 'key-6']);
+
+  const withPrimary = resolveGeminiApiKeys({
+    GEMINI_API_KEY: 'primary-key',
+    GEMINI_API_KEY1: 'backup-1',
+    GEMINI_API_KEY2: 'primary-key',
+  });
+  assert.deepEqual(withPrimary, ['primary-key', 'backup-1']);
 });

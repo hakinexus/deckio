@@ -15,6 +15,7 @@ import {
   normalizeThinkingChoice,
   parseAndValidateQuizOnly,
   parseAndValidateStudyKit,
+  resolveGeminiApiKeys,
   sanitizeGroundingSources,
   validateTextNotes,
   validateUploadedImage,
@@ -305,6 +306,64 @@ function isQuotaOrRateLimitError(err: unknown): boolean {
   );
 }
 
+function isKeyFailoverEligibleError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof Error) {
+    if (err.message === 'REQUEST_ABORTED') return false;
+    if (
+      err.message.includes('Generated ') ||
+      err.message.includes('malformed JSON') ||
+      err.message.includes('Empty response')
+    ) {
+      return false;
+    }
+  }
+  if (isQuotaOrRateLimitError(err)) return true;
+
+  const errObj = err as { status?: number; code?: number; message?: string };
+  const statusCode =
+    typeof errObj?.status === 'number'
+      ? errObj.status
+      : typeof errObj?.code === 'number'
+      ? errObj.code
+      : 0;
+  const rawMessage = typeof errObj?.message === 'string' ? errObj.message.toLowerCase() : '';
+
+  if (
+    statusCode === 401 ||
+    statusCode === 403 ||
+    rawMessage.includes('api_key_invalid') ||
+    rawMessage.includes('permission_denied') ||
+    (statusCode === 400 && rawMessage.includes('api key'))
+  ) {
+    return true;
+  }
+
+  if (
+    statusCode === 500 ||
+    statusCode === 502 ||
+    statusCode === 503 ||
+    statusCode === 504 ||
+    rawMessage.includes('unavailable') ||
+    rawMessage.includes('internal') ||
+    rawMessage.includes('fetch failed') ||
+    rawMessage.includes('network') ||
+    rawMessage.includes('econn') ||
+    rawMessage.includes('etimedout')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function createGeminiClient(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
+
 function extractErrorDetails(err: unknown): { status: number; message: string } {
   const errObj = err as { status?: number; code?: number; message?: string };
   const rawMessage = typeof errObj?.message === 'string' ? errObj.message : 'Unexpected server error.';
@@ -321,7 +380,7 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
   ) {
     return {
       status: 401,
-      message: 'The configured Gemini API key appears invalid. Please check GEMINI_API_KEY in your environment.',
+      message: 'The configured Gemini API key appears invalid. Please check your GEMINI_API_KEY variables.',
     };
   }
   if (statusCode === 403 || rawMessage.includes('PERMISSION_DENIED')) {
@@ -334,7 +393,7 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
     return {
       status: 429,
       message:
-        'Rate limit or quota reached for this Gemini API key. Please wait a moment and try again, or try Low thinking.',
+        'Rate limit or quota reached for all configured Gemini API keys. Please wait a moment and try again, or try Low thinking.',
     };
   }
   if (statusCode === 404 || rawMessage.includes('NOT_FOUND')) {
@@ -742,13 +801,42 @@ async function runSingleNonStreamAttempt(params: {
   };
 }
 
+async function runNonStreamWithKeyFailover(params: {
+  apiKeys: string[];
+  inputBlocks: ModelInputBlock[];
+  studyMode: StudyMode;
+  apiThinkingLevel: ApiThinkingLevel;
+  useSearchTool: boolean;
+  flashcardCount: FlashcardCount;
+  quizCount: QuizCount;
+  mathMode: boolean;
+  action: 'full' | 'quiz_only';
+}): Promise<{ rawText: string; citations: CitationCandidate[]; searchQueriesUsed: number }> {
+  const { apiKeys, ...rest } = params;
+  let lastError: unknown;
+  for (let i = 0; i < apiKeys.length; i += 1) {
+    try {
+      return await runSingleNonStreamAttempt({
+        ai: createGeminiClient(apiKeys[i]),
+        ...rest,
+      });
+    } catch (err) {
+      lastError = err;
+      if (!isKeyFailoverEligibleError(err) || i === apiKeys.length - 1) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
+
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
+  const apiKeys = resolveGeminiApiKeys(process.env);
+  if (apiKeys.length === 0) {
     return NextResponse.json(
       {
         error:
-          'GEMINI_API_KEY is not configured on the server. Add it to .env.local (for local runs) or Settings > Secrets, then restart the app.',
+          'No Gemini API key is configured on the server. Add GEMINI_API_KEY (or GEMINI_API_KEY1, GEMINI_API_KEY2, ...) in .env.local or Vercel Environment Variables, then restart/redeploy.',
       },
       { status: 503 }
     );
@@ -779,18 +867,13 @@ export async function POST(req: NextRequest) {
     inputBlocks,
   } = parsed;
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-
   const startedAt = Date.now();
   const stageLabels = buildStageLabels(flashcardCount, quizCount);
 
   if (action === 'quiz_only') {
     try {
-      const attempt = await runSingleNonStreamAttempt({
-        ai,
+      const attempt = await runNonStreamWithKeyFailover({
+        apiKeys,
         inputBlocks,
         studyMode,
         apiThinkingLevel,
@@ -837,8 +920,8 @@ export async function POST(req: NextRequest) {
         searchQueriesUsed: number;
       };
       try {
-        attemptResult = await runSingleNonStreamAttempt({
-          ai,
+        attemptResult = await runNonStreamWithKeyFailover({
+          apiKeys,
           inputBlocks,
           studyMode,
           apiThinkingLevel,
@@ -851,8 +934,8 @@ export async function POST(req: NextRequest) {
       } catch (err) {
         if (useWebSearch && isQuotaOrRateLimitError(err)) {
           searchFallback = true;
-          attemptResult = await runSingleNonStreamAttempt({
-            ai,
+          attemptResult = await runNonStreamWithKeyFailover({
+            apiKeys,
             inputBlocks,
             studyMode,
             apiThinkingLevel,
@@ -942,6 +1025,7 @@ export async function POST(req: NextRequest) {
       };
 
       const consumeInteractionStream = async (
+        aiClient: GoogleGenAI,
         useSearchTool: boolean,
         fallbackActive: boolean
       ): Promise<{
@@ -964,7 +1048,7 @@ export async function POST(req: NextRequest) {
             ? 'Balanced speed (API: medium)'
             : 'Deep reasoning (API: high)';
 
-        const sseStream = await ai.interactions.create({
+        const sseStream = await aiClient.interactions.create({
           model: MODEL_ID,
           input: inputBlocks,
           system_instruction: buildSystemInstruction({
@@ -1113,6 +1197,43 @@ export async function POST(req: NextRequest) {
         return { rawText, citations, searchQueriesUsed };
       };
 
+      const runStreamWithKeyFailover = async (
+        useSearchTool: boolean,
+        fallbackActive: boolean
+      ): Promise<{
+        rawText: string;
+        citations: CitationCandidate[];
+        searchQueriesUsed: number;
+      }> => {
+        let lastError: unknown;
+        for (let i = 0; i < apiKeys.length; i += 1) {
+          if (i > 0) {
+            emitProgress(fallbackActive ? 'thinking' : 'preparing', {
+              label: fallbackActive
+                ? 'Continuing from your notes'
+                : 'Switching to backup Gemini key',
+              detail: `Attempting key ${i + 1} of ${apiKeys.length}`,
+              searchQueriesUsed: 0,
+              searchFallback: fallbackActive,
+              ...(fallbackActive ? { searchNotice: SEARCH_QUOTA_FALLBACK_NOTICE } : {}),
+            });
+          }
+          try {
+            return await consumeInteractionStream(
+              createGeminiClient(apiKeys[i]),
+              useSearchTool,
+              fallbackActive
+            );
+          } catch (err) {
+            lastError = err;
+            if (!isKeyFailoverEligibleError(err) || i === apiKeys.length - 1) {
+              throw err;
+            }
+          }
+        }
+        throw lastError;
+      };
+
       try {
         emitProgress('preparing', {
           label: useWebSearch
@@ -1135,7 +1256,7 @@ export async function POST(req: NextRequest) {
         };
 
         try {
-          result = await consumeInteractionStream(useWebSearch, false);
+          result = await runStreamWithKeyFailover(useWebSearch, false);
         } catch (err) {
           if (err instanceof Error && err.message === 'REQUEST_ABORTED') {
             closeStream();
@@ -1150,7 +1271,7 @@ export async function POST(req: NextRequest) {
               searchFallback: true,
               searchNotice: SEARCH_QUOTA_FALLBACK_NOTICE,
             });
-            result = await consumeInteractionStream(false, true);
+            result = await runStreamWithKeyFailover(false, true);
           } else {
             throw err;
           }

@@ -22,7 +22,7 @@ export const MAX_NOTES_LENGTH = 20000;
 export const MIN_NOTES_LENGTH = 20;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded limit per image
 export const MAX_IMAGES_COUNT = 3; // Up to 3 photos combined
-export const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB decoded limit
+export const MAX_PDF_BYTES = Math.floor(4.3 * 1024 * 1024); // 4.3 MB decoded limit (fits Vercel 4.5 MB limit)
 export const MAX_COMBINED_UPLOAD_BYTES = 16 * 1024 * 1024; // 16 MB combined across PDF + photos
 export const MAX_TXT_BYTES = 2 * 1024 * 1024; // 2 MB raw file size cap
 export const MAX_SAVED_SESSIONS = 8;
@@ -537,7 +537,7 @@ export function validateUploadedPdf(
   if (byteSize === 0 || byteSize > MAX_PDF_BYTES) {
     return {
       valid: false,
-      error: 'PDF must be smaller than 10 MB. Try compressing it or splitting into fewer pages.',
+      error: 'PDF must be 4.3 MB or smaller. Try compressing it or splitting into fewer pages.',
     };
   }
   // Base64 encoding of "%PDF-" header starts with "JVBERi0"
@@ -823,4 +823,60 @@ export function formatStudyKitAsMarkdown(kit: StudyKit): string {
     }
   }
   return lines.join('\n');
+}
+
+const PLACEHOLDER_API_KEYS = new Set<string>([
+  'MY_GEMINI_API_KEY',
+  'YOUR_GEMINI_API_KEY_HERE',
+]);
+
+/**
+ * Resolves one or more Gemini API keys from environment variables in numeric order:
+ * GEMINI_API_KEY, GEMINI_API_KEY1, GEMINI_API_KEY2, ..., GEMINI_API_KEY_N,
+ * plus any comma/newline-separated keys in GEMINI_API_KEYS.
+ */
+export function resolveGeminiApiKeys(
+  env: Record<string, string | undefined>
+): string[] {
+  const numberedEntries: Array<{ order: number; underscorePenalty: number; value: string }> = [];
+
+  for (const [rawName, rawVal] of Object.entries(env)) {
+    const match = rawName.match(/^GEMINI_API_KEY(_?)(\d+)?$/);
+    if (!match) continue;
+    const trimmed = typeof rawVal === 'string' ? rawVal.trim() : '';
+    if (!trimmed || PLACEHOLDER_API_KEYS.has(trimmed.toUpperCase())) continue;
+
+    const order = match[2] ? Number.parseInt(match[2], 10) : 0;
+    const underscorePenalty = match[1] ? 1 : 0;
+    numberedEntries.push({ order, underscorePenalty, value: trimmed });
+  }
+
+  numberedEntries.sort((a, b) => {
+    if (a.order !== b.order) return a.order - b.order;
+    return a.underscorePenalty - b.underscorePenalty;
+  });
+
+  const keys: string[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (candidate: string) => {
+    const trimmed = candidate.trim();
+    if (!trimmed || PLACEHOLDER_API_KEYS.has(trimmed.toUpperCase())) return;
+    if (seen.has(trimmed)) return;
+    seen.add(trimmed);
+    keys.push(trimmed);
+  };
+
+  for (const entry of numberedEntries) {
+    pushUnique(entry.value);
+  }
+
+  const extraList = typeof env.GEMINI_API_KEYS === 'string' ? env.GEMINI_API_KEYS : '';
+  if (extraList) {
+    for (const part of extraList.split(/[\r\n,;]+/)) {
+      pushUnique(part);
+    }
+  }
+
+  return keys;
 }

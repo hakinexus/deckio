@@ -146,17 +146,28 @@ export default function InputPanel({
     .filter(Boolean)
     .join(' · ');
 
-  function processSingleFile(file: File, runningBytesRef: { current: number }, imageCountRef: { current: number }) {
+  function processSingleFile(
+    file: File,
+    runningBytesRef: { current: number },
+    imageCountRef: { current: number },
+    hasPdfRef: { current: boolean },
+    batchErrorRef: { current: boolean }
+  ) {
+    const reportBatchError = (message: string) => {
+      batchErrorRef.current = true;
+      onValidationError(message);
+    };
+
     const kind = classifyUploadFile(file);
 
     if (kind === 'unsupported') {
-      onValidationError('Please choose PDF (.pdf), text (.txt), or PNG/JPG/WebP photos.');
+      reportBatchError('Please choose PDF (.pdf), text (.txt), or PNG/JPG/WebP photos.');
       return;
     }
 
     if (kind === 'text') {
       if (file.size > MAX_TXT_BYTES) {
-        onValidationError('Text file must be smaller than 2 MB.');
+        reportBatchError('Text file must be smaller than 2 MB.');
         return;
       }
       file
@@ -164,50 +175,60 @@ export default function InputPanel({
         .then((raw) => {
           const check = validateTextFileContent(raw);
           if (!check.valid) {
-            onValidationError(check.error);
+            reportBatchError(check.error);
             return;
           }
-          onValidationError(null);
+          if (!batchErrorRef.current) {
+            onValidationError(null);
+          }
           onTextFileLoaded(check.value, file.name || 'notes.txt');
         })
         .catch(() => {
-          onValidationError('Could not read the selected .txt file.');
+          reportBatchError('Could not read the selected .txt file.');
         });
       return;
     }
 
     if (kind === 'pdf') {
-      if (file.size > MAX_PDF_BYTES) {
-        onValidationError('PDF must be smaller than 10 MB. Try compressing or splitting pages.');
+      if (hasPdfRef.current) {
+        reportBatchError(
+          'Only one PDF file can be uploaded at a time. Remove the current PDF first.'
+        );
         return;
       }
-      const existingPdfBytes = pdf?.sizeBytes ?? 0;
-      const projectedBytes = runningBytesRef.current - existingPdfBytes + file.size;
+      if (file.size > MAX_PDF_BYTES) {
+        reportBatchError('PDF must be 4.3 MB or smaller. Try compressing or splitting pages.');
+        return;
+      }
+      const projectedBytes = runningBytesRef.current + file.size;
       if (projectedBytes > MAX_COMBINED_UPLOAD_BYTES) {
-        onValidationError(
+        reportBatchError(
           `Adding "${file.name}" would exceed the 16 MB combined file limit.`
         );
         return;
       }
+      hasPdfRef.current = true;
       runningBytesRef.current = projectedBytes;
       const reader = new FileReader();
       reader.onload = () => {
         const result = reader.result;
         if (typeof result !== 'string') {
-          onValidationError('Could not read the selected PDF file.');
+          reportBatchError('Could not read the selected PDF file.');
           return;
         }
         const commaIndex = result.indexOf(',');
         if (commaIndex === -1) {
-          onValidationError('Could not parse the selected PDF file.');
+          reportBatchError('Could not parse the selected PDF file.');
           return;
         }
         const base64 = result.slice(commaIndex + 1).trim();
         if (!base64.startsWith('JVBERi0')) {
-          onValidationError('This file does not appear to be a valid PDF document.');
+          reportBatchError('This file does not appear to be a valid PDF document.');
           return;
         }
-        onValidationError(null);
+        if (!batchErrorRef.current) {
+          onValidationError(null);
+        }
         onPdfSelected({
           base64,
           mimeType: 'application/pdf',
@@ -217,7 +238,7 @@ export default function InputPanel({
         onModeChange('image');
       };
       reader.onerror = () => {
-        onValidationError('Could not read the selected PDF file.');
+        reportBatchError('Could not read the selected PDF file.');
       };
       reader.readAsDataURL(file);
       return;
@@ -225,15 +246,15 @@ export default function InputPanel({
 
     // Image branch
     if (imageCountRef.current >= MAX_IMAGES_COUNT) {
-      onValidationError(`You can attach up to ${MAX_IMAGES_COUNT} photos together.`);
+      reportBatchError(`You can attach up to ${MAX_IMAGES_COUNT} photos together.`);
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      onValidationError('Each photo must be smaller than 4 MB. Try cropping or compressing it.');
+      reportBatchError('Each photo must be smaller than 4 MB. Try cropping or compressing it.');
       return;
     }
     if (runningBytesRef.current + file.size > MAX_COMBINED_UPLOAD_BYTES) {
-      onValidationError(
+      reportBatchError(
         `Adding "${file.name}" would exceed the 16 MB combined file limit.`
       );
       return;
@@ -255,17 +276,19 @@ export default function InputPanel({
     reader.onload = () => {
       const result = reader.result;
       if (typeof result !== 'string') {
-        onValidationError('Could not read the selected image file.');
+        reportBatchError('Could not read the selected image file.');
         return;
       }
       const commaIndex = result.indexOf(',');
       if (commaIndex === -1) {
-        onValidationError('Could not parse the selected image file.');
+        reportBatchError('Could not parse the selected image file.');
         return;
       }
       const base64 = result.slice(commaIndex + 1);
       const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      onValidationError(null);
+      if (!batchErrorRef.current) {
+        onValidationError(null);
+      }
       onImageAdded({
         id,
         previewUrl: result,
@@ -280,7 +303,7 @@ export default function InputPanel({
       onModeChange('image');
     };
     reader.onerror = () => {
-      onValidationError('Could not read the selected image file.');
+      reportBatchError('Could not read the selected image file.');
     };
     reader.readAsDataURL(file);
   }
@@ -288,10 +311,13 @@ export default function InputPanel({
   function processUploadedFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
     if (files.length === 0) return;
+    onValidationError(null);
     const runningBytesRef = { current: combinedBytes };
     const imageCountRef = { current: images.length };
+    const hasPdfRef = { current: Boolean(pdf) };
+    const batchErrorRef = { current: false };
     for (const file of files) {
-      processSingleFile(file, runningBytesRef, imageCountRef);
+      processSingleFile(file, runningBytesRef, imageCountRef, hasPdfRef, batchErrorRef);
     }
   }
 
@@ -539,7 +565,7 @@ export default function InputPanel({
                 Combined files context
               </span>
               <span className="font-mono-nums whitespace-nowrap text-[11px] text-[var(--ink-muted)]">
-                1 PDF · 3 photos · 16 MB max
+                1 PDF (4.3 MB) · 3 photos
               </span>
             </div>
 
@@ -572,7 +598,7 @@ export default function InputPanel({
                   Drop a PDF, .txt file, or photos together
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-[var(--ink-muted)]">
-                  Attach up to 1 PDF (10 MB) and 3 photos (4 MB each) in one pass.
+                  Attach up to 1 PDF (4.3 MB max) and 3 photos (4 MB each) in one pass.
                 </p>
                 <button
                   type="button"

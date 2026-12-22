@@ -16,9 +16,9 @@ Highlights:
 - **Custom Kit Controls & Math/Formula Mode**: Pick **5 / 10 / 15 / 20 / 30** flashcards, **5 / 10 / 15 / 20** quiz questions, and toggle **Math** mode for crisp **KaTeX LaTeX** rendering across summaries, terms, flashcards, quizzes, and study plans.
 - **Gemini 4 Helium Thinking Tiers**: Choose **Low**, **Medium**, or **High** reasoning depth (mapped to `medium`, `high`, and `xhigh` on `gemini-helium`).
 - **Real-Time Progress Streaming**: Server-Sent Events (SSE) stream actual generation stages, live item counts, elapsed time, and a Cancel button while your study kit builds.
-- **Capped Live Search with Smart Fallback**: Optional Google Search grounding is strictly capped at **at most 1 query** per kit, with zero sub-agents, zero `429` retry loops, and one server-side `GEMINI_API_KEY`. If Search hits your key's quota limit, it transparently falls back to building directly from your notes with Gemini 4 Helium and shows a clear notice.
+- **Capped Live Search with Smart Fallback**: Optional Google Search grounding is strictly capped at **at most 1 query** per kit, with zero sub-agents, and automatic multi-key failover across configured server-side Gemini API keys (`GEMINI_API_KEY`, `GEMINI_API_KEY1`, `GEMINI_API_KEY2`, ...). If Search hits your quota limit, it transparently falls back to building directly from your notes with Gemini 4 Helium and shows a clear notice.
 - **Study Depth Modes**: Toggle between **Balanced**, **Exam Prep**, and **Simple** to tune Gemini's depth and quiz difficulty.
-- **Combined Multi-File Context**: Attach **1 PDF** (up to 10 MB, read natively by Gemini) + up to **3 photos** (PNG, JPG, WebP up to 4 MB each) + **extra text notes** (or `.txt` upload up to 20,000 chars) together in one pass — **16 MB max combined** with a live usage meter.
+- **Combined Multi-File Context**: Attach **1 PDF at a time** (up to **4.3 MB**, read natively by Gemini) + up to **3 photos** (PNG, JPG, WebP up to 4 MB each) + **extra text notes** (or `.txt` upload up to 20,000 chars) together in one pass — **16 MB max combined** with a live usage meter.
 - **Saved Kits & Markdown Export**: Recent study kits stay saved in your browser (`localStorage`), and any kit downloads cleanly as `.md`.
 
 ## Tech Stack
@@ -48,9 +48,13 @@ Highlights:
 
    ```env
    GEMINI_API_KEY=your_gemini_api_key_here
+   # Optional automatic fallback keys:
+   GEMINI_API_KEY1=your_first_key_here
+   GEMINI_API_KEY2=your_second_key_here
+   GEMINI_API_KEY3=your_third_key_here
    ```
 
-   > `.env.local` is listed in `.gitignore`, so your key stays private and is never committed to GitHub. It is read exclusively on the server inside `app/api/study/route.ts`.
+   > `.env.local` is listed in `.gitignore`, so your keys stay private and are never committed to GitHub. They are read exclusively on the server inside `app/api/study/route.ts`. For Vercel deployments, add `GEMINI_API_KEY` (or `GEMINI_API_KEY1`, `GEMINI_API_KEY2`, ...) under **Settings → Environment Variables**.
 
 3. **Run the development server**
 
