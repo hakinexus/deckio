@@ -37,7 +37,7 @@ export default function QuizView({
   onSelectAnswer,
   onResetQuiz,
   onGoToFlashcards,
-  mathMode = false,
+  mathMode = true,
   defaultQuizCount,
   isRegenerating = false,
   regenError = null,

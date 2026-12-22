@@ -12,7 +12,6 @@ import {
   Globe,
   Loader2,
   Plus,
-  Sigma,
   Trash2,
   Upload,
   X,
@@ -69,14 +68,11 @@ interface InputPanelProps {
   onValidationError: (msg: string | null) => void;
   thinkingChoice: ThinkingChoice;
   onThinkingChoiceChange: (choice: ThinkingChoice) => void;
-  useWebSearch: boolean;
-  onUseWebSearchChange: (enabled: boolean) => void;
+  onUnavailableSearchClick: () => void;
   flashcardCount: FlashcardCount;
   onFlashcardCountChange: (count: FlashcardCount) => void;
   quizCount: QuizCount;
   onQuizCountChange: (count: QuizCount) => void;
-  mathMode: boolean;
-  onMathModeChange: (enabled: boolean) => void;
   textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
 
@@ -85,9 +81,9 @@ const THINKING_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: 'low', label: 'Low', hint: 'Faster reasoning (API: medium)' },
-  { id: 'medium', label: 'Medium', hint: 'Deep reasoning (API: high)' },
-  { id: 'high', label: 'High', hint: 'Maximum reasoning (API: xhigh)' },
+  { id: 'low', label: 'Low', hint: 'Fast responses (low thinking)' },
+  { id: 'medium', label: 'Medium', hint: 'Balanced depth (medium thinking)' },
+  { id: 'high', label: 'High', hint: 'Deepest reasoning (high thinking)' },
 ];
 
 export default function InputPanel({
@@ -111,14 +107,11 @@ export default function InputPanel({
   onValidationError,
   thinkingChoice,
   onThinkingChoiceChange,
-  useWebSearch,
-  onUseWebSearchChange,
+  onUnavailableSearchClick,
   flashcardCount,
   onFlashcardCountChange,
   quizCount,
   onQuizCountChange,
-  mathMode,
-  onMathModeChange,
   textareaRef,
 }: InputPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -886,33 +879,10 @@ export default function InputPanel({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              role="switch"
-              aria-checked={mathMode}
-              disabled={isLoading}
-              onClick={() => onMathModeChange(!mathMode)}
-              title="Render LaTeX equations cleanly with KaTeX for algebra, physics, and chemistry"
-              className={`flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-60 sm:px-2.5 sm:text-[11.5px] ${
-                mathMode
-                  ? 'border-[var(--accent)]/45 bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <Sigma className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Math</span>
-            </button>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={useWebSearch}
-              disabled={isLoading}
-              onClick={() => onUseWebSearchChange(!useWebSearch)}
-              title="Up to 1 Google Search query per kit (auto-falls back to your notes if search quota is reached)"
-              className={`flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-60 sm:px-2.5 sm:text-[11.5px] ${
-                useWebSearch
-                  ? 'border-[var(--accent)]/45 bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
-              }`}
+              aria-disabled="true"
+              onClick={onUnavailableSearchClick}
+              title="Google Search isn't available at the moment (^o^)/"
+              className="flex min-h-[32px] shrink-0 cursor-not-allowed items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/75 px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-muted)] opacity-55 transition-opacity hover:opacity-70 sm:px-3 sm:text-[11.5px]"
             >
               <Globe className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Search</span>

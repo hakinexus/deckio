@@ -35,9 +35,9 @@ const STAGE_RANK: Record<GenerationStage, number> = {
 };
 
 function getThinkingBadge(choice: ThinkingChoice): string {
-  if (choice === 'high') return 'High (xhigh)';
-  if (choice === 'low') return 'Low (medium)';
-  return 'Medium (high)';
+  if (choice === 'high') return 'High';
+  if (choice === 'low') return 'Low';
+  return 'Medium';
 }
 
 export default function ResultsSkeleton({
@@ -101,7 +101,7 @@ export default function ResultsSkeleton({
       : []),
     {
       id: 'thinking',
-      label: 'Gemini reasoning',
+      label: 'Deep reasoning',
       meta: getThinkingBadge(thinkingChoice),
       status: currentStage === 'thinking' ? 'active' : rank > 2 ? 'done' : 'pending',
     },
@@ -149,7 +149,7 @@ export default function ResultsSkeleton({
   const activeHeadline = progress?.label ?? 'Reading and validating your notes';
   const activeHint =
     currentStage === 'thinking'
-      ? 'Organizing key concepts before writing your study kit. Deep thinking can take 30–90 seconds.'
+      ? 'Organizing key concepts before writing your study kit.'
       : progress?.detail ?? 'Streaming live progress directly from the server.';
 
   return (

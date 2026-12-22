@@ -201,12 +201,12 @@ export function splitMathSegments(input: string): MathSegment[] {
 export function mapThinkingChoiceToApiLevel(choice: ThinkingChoice): ApiThinkingLevel {
   switch (choice) {
     case 'low':
-      return 'medium';
+      return 'low';
     case 'high':
-      return 'xhigh';
+      return 'high';
     case 'medium':
     default:
-      return 'high';
+      return 'medium';
   }
 }
 

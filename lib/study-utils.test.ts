@@ -244,9 +244,9 @@ test('normalizeThinkingChoice and mapThinkingChoiceToApiLevel enforce exact requ
   assert.equal(normalizeThinkingChoice('invalid'), 'medium');
   assert.equal(normalizeThinkingChoice(undefined), 'medium');
 
-  assert.equal(mapThinkingChoiceToApiLevel('low'), 'medium');
-  assert.equal(mapThinkingChoiceToApiLevel('medium'), 'high');
-  assert.equal(mapThinkingChoiceToApiLevel('high'), 'xhigh');
+  assert.equal(mapThinkingChoiceToApiLevel('low'), 'low');
+  assert.equal(mapThinkingChoiceToApiLevel('medium'), 'medium');
+  assert.equal(mapThinkingChoiceToApiLevel('high'), 'high');
 });
 
 test('sanitizeGroundingSources deduplicates, strips unsafe protocols, and sets fallback titles', () => {

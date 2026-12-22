@@ -24,7 +24,7 @@ export default function FlashcardsView({
   cards,
   knownIds,
   onToggleKnown,
-  mathMode = false,
+  mathMode = true,
 }: FlashcardsViewProps) {
   const [deck, setDeck] = useState<Flashcard[]>(cards);
   const [currentIndex, setCurrentIndex] = useState(0);

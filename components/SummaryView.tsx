@@ -10,7 +10,7 @@ interface SummaryViewProps {
 }
 
 export default function SummaryView({ kit }: SummaryViewProps) {
-  const mathMode = Boolean(kit.mathMode);
+  const mathMode = kit.mathMode !== false;
   const [copied, setCopied] = useState(false);
   const [pinnedIndices, setPinnedIndices] = useState<number[]>([]);
   const [filterPinned, setFilterPinned] = useState(false);
@@ -61,7 +61,6 @@ export default function SummaryView({ kit }: SummaryViewProps) {
           </h3>
           <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
             {kit.summary.length} takeaways · star hard points to review last
-            {mathMode ? ' · Math mode' : ''}
           </p>
         </div>
 

@@ -40,8 +40,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 180;
 
 const MODEL_ID = 'gemini-helium' as const;
-const SEARCH_QUOTA_FALLBACK_NOTICE =
-  'Google Search reached the quota limit for this API key, so this kit was built directly from your notes with Gemini 4 Helium.';
+const SEARCH_QUOTA_FALLBACK_NOTICE = "Google Search isn't available at the moment (^o^)/";
 
 function buildQuizSchemaProperty(quizCount: QuizCount) {
   return {
@@ -237,7 +236,7 @@ function buildStageLabels(flashcardCount: FlashcardCount, quizCount: QuizCount):
   return {
     preparing: 'Reading and validating your materials',
     searching: 'Running 1 live web search',
-    thinking: 'Reasoning with Gemini 4 Helium',
+    thinking: 'Organizing your study materials',
     writing_summary: 'Writing key summary takeaways',
     writing_terms: 'Building key terms glossary',
     writing_flashcards: `Writing ${flashcardCount} active-recall flashcards`,
@@ -357,10 +356,16 @@ function isKeyFailoverEligibleError(err: unknown): boolean {
   return false;
 }
 
-function createGeminiClient(apiKey: string): GoogleGenAI {
+function createGeminiClient(apiKey: string, totalKeys: number): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    httpOptions: {
+      headers: { 'User-Agent': 'aistudio-build' },
+      retryOptions:
+        totalKeys > 1
+          ? { attempts: 1 }
+          : { attempts: 2, initialDelay: 0.4, maxDelay: 1.0 },
+    },
   });
 }
 
@@ -380,26 +385,26 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
   ) {
     return {
       status: 401,
-      message: 'The configured Gemini API key appears invalid. Please check your GEMINI_API_KEY variables.',
+      message: 'The configured server API key appears invalid. Please check your environment settings.',
     };
   }
   if (statusCode === 403 || rawMessage.includes('PERMISSION_DENIED')) {
     return {
       status: 403,
-      message: 'Permission was denied by the Gemini API. Please verify your API key has access enabled.',
+      message: 'API access was denied. Please verify your server API key permissions.',
     };
   }
   if (isQuotaOrRateLimitError(err)) {
     return {
       status: 429,
       message:
-        'Rate limit or quota reached for all configured Gemini API keys. Please wait a moment and try again, or try Low thinking.',
+        'Rate limit reached right now. Please wait a moment and try again, or try Low thinking.',
     };
   }
   if (statusCode === 404 || rawMessage.includes('NOT_FOUND')) {
     return {
       status: 502,
-      message: 'The Gemini model could not be reached. Please try again shortly.',
+      message: 'The study engine could not be reached right now. Please try again shortly.',
     };
   }
 
@@ -499,7 +504,7 @@ function buildInputBlocks(body: unknown):
   const useWebSearch = action === 'full' && typeof rawUseWebSearch === 'boolean' ? rawUseWebSearch : false;
   const flashcardCount = normalizeFlashcardCount(rawFlashcardCount);
   const quizCount = normalizeQuizCount(rawQuizCount);
-  const mathMode = typeof rawMathMode === 'boolean' ? rawMathMode : false;
+  const mathMode = true;
   const wantsStream = rawStream === true && action === 'full';
   const hasNotes = typeof notes === 'string' && notes.trim().length > 0;
 
@@ -694,14 +699,14 @@ function finalizeStudyKit(params: {
 
   const trimmed = rawText.trim();
   if (!trimmed) {
-    throw new Error('Empty response received from Gemini.');
+    throw new Error('Empty response received from server.');
   }
 
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(extractJsonText(trimmed));
   } catch {
-    throw new Error('Gemini returned malformed JSON. Please try generating again.');
+    throw new Error('Received malformed JSON. Please try generating again.');
   }
 
   const parsedKit = parseAndValidateStudyKit(parsedJson, {
@@ -817,7 +822,7 @@ async function runNonStreamWithKeyFailover(params: {
   for (let i = 0; i < apiKeys.length; i += 1) {
     try {
       return await runSingleNonStreamAttempt({
-        ai: createGeminiClient(apiKeys[i]),
+        ai: createGeminiClient(apiKeys[i], apiKeys.length),
         ...rest,
       });
     } catch (err) {
@@ -836,7 +841,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          'No Gemini API key is configured on the server. Add GEMINI_API_KEY (or GEMINI_API_KEY1, GEMINI_API_KEY2, ...) in .env.local or Vercel Environment Variables, then restart/redeploy.',
+          'No API key is configured on the server. Add your key in .env.local or Vercel Environment Variables, then restart or redeploy.',
       },
       { status: 503 }
     );
@@ -886,13 +891,13 @@ export async function POST(req: NextRequest) {
 
       const trimmed = attempt.rawText.trim();
       if (!trimmed) {
-        throw new Error('Empty response received from Gemini.');
+        throw new Error('Empty response received from server.');
       }
       let parsedJson: unknown;
       try {
         parsedJson = JSON.parse(extractJsonText(trimmed));
       } catch {
-        throw new Error('Gemini returned malformed JSON. Please try regenerating the quiz.');
+        throw new Error('Received malformed JSON. Please try regenerating the quiz.');
       }
 
       const quiz = parseAndValidateQuizOnly(parsedJson, quizCount);
@@ -1043,10 +1048,10 @@ export async function POST(req: NextRequest) {
 
         const thinkingDetail =
           thinkingChoice === 'high'
-            ? 'Maximum depth (API: xhigh)'
+            ? 'High reasoning depth'
             : thinkingChoice === 'low'
-            ? 'Balanced speed (API: medium)'
-            : 'Deep reasoning (API: high)';
+            ? 'Fast reasoning'
+            : 'Balanced reasoning depth';
 
         const sseStream = await aiClient.interactions.create({
           model: MODEL_ID,
@@ -1104,7 +1109,7 @@ export async function POST(req: NextRequest) {
           };
 
           if (ev.event_type === 'error') {
-            const errMsg = ev.error?.message || 'Gemini stream returned an error.';
+            const errMsg = ev.error?.message || 'Stream returned an error.';
             const streamErr = new Error(errMsg) as Error & { status?: number; code?: number };
             if (typeof ev.error?.code === 'number') streamErr.code = ev.error.code;
             if (typeof ev.error?.status === 'number') streamErr.status = ev.error.status;
@@ -1207,20 +1212,9 @@ export async function POST(req: NextRequest) {
       }> => {
         let lastError: unknown;
         for (let i = 0; i < apiKeys.length; i += 1) {
-          if (i > 0) {
-            emitProgress(fallbackActive ? 'thinking' : 'preparing', {
-              label: fallbackActive
-                ? 'Continuing from your notes'
-                : 'Switching to backup Gemini key',
-              detail: `Attempting key ${i + 1} of ${apiKeys.length}`,
-              searchQueriesUsed: 0,
-              searchFallback: fallbackActive,
-              ...(fallbackActive ? { searchNotice: SEARCH_QUOTA_FALLBACK_NOTICE } : {}),
-            });
-          }
           try {
             return await consumeInteractionStream(
-              createGeminiClient(apiKeys[i]),
+              createGeminiClient(apiKeys[i], apiKeys.length),
               useSearchTool,
               fallbackActive
             );
@@ -1240,10 +1234,8 @@ export async function POST(req: NextRequest) {
             ? 'Checking notes & live search (max 1)'
             : 'Reading and validating your materials',
           detail: useWebSearch
-            ? 'Auto-continues from your notes if search quota is hit.'
-            : mathMode
-            ? 'Math/Formula Mode enabled (LaTeX/KaTeX).'
-            : 'Building directly from your materials with Gemini 4 Helium.',
+            ? 'Auto-continues from your materials if search is unavailable.'
+            : 'Building directly from your materials.',
           searchQueriesUsed: 0,
           searchFallback: false,
         });
@@ -1266,7 +1258,7 @@ export async function POST(req: NextRequest) {
             searchFallback = true;
             emitProgress('thinking', {
               label: 'Continuing from your notes',
-              detail: 'Generating with Gemini 4 Helium without web search',
+              detail: 'Building directly from your materials without web search.',
               searchQueriesUsed: 0,
               searchFallback: true,
               searchNotice: SEARCH_QUOTA_FALLBACK_NOTICE,

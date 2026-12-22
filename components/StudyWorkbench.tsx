@@ -8,12 +8,14 @@ import {
   BookMarked,
   Check,
   Download,
+  Globe,
   HelpCircle,
   History,
   Layers,
   ListChecks,
   RefreshCw,
   Trash2,
+  X,
 } from 'lucide-react';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
@@ -56,6 +58,7 @@ import {
 
 const THEME_STORAGE_KEY = 'deckio-theme-v1';
 const HISTORY_STORAGE_KEY = 'deckio-history-v1';
+const SEARCH_UNAVAILABLE_TOAST = "Google Search isn't available at the moment (^o^)/";
 
 const themeListeners = new Set<() => void>();
 
@@ -181,10 +184,10 @@ export default function StudyWorkbench() {
   const [mode, setMode] = useState<InputMode>('text');
   const [studyMode, setStudyMode] = useState<StudyMode>('balanced');
   const [thinkingChoice, setThinkingChoice] = useState<ThinkingChoice>('medium');
-  const [useWebSearch, setUseWebSearch] = useState(false);
   const [flashcardCount, setFlashcardCount] = useState<FlashcardCount>(5);
   const [quizCount, setQuizCount] = useState<QuizCount>(5);
-  const [mathMode, setMathMode] = useState(false);
+  const useWebSearch = false;
+  const mathMode = true;
   const [notes, setNotes] = useState('');
   const [images, setImages] = useState<ImageAttachmentItem[]>([]);
   const [pdf, setPdf] = useState<UploadedPdfPayload | null>(null);
@@ -209,6 +212,7 @@ export default function StudyWorkbench() {
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [downloaded, setDownloaded] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const deskRef = useRef<HTMLDivElement>(null);
   const resultsSectionRef = useRef<HTMLElement>(null);
@@ -216,6 +220,18 @@ export default function StudyWorkbench() {
   const historyMenuRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const quizAbortRef = useRef<AbortController | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  function showToast(message: string) {
+    setToastMessage(message);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 3600);
+  }
 
   useEffect(() => {
     applyThemeToDom(themeId);
@@ -225,6 +241,9 @@ export default function StudyWorkbench() {
     return () => {
       abortRef.current?.abort();
       quizAbortRef.current?.abort();
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, []);
 
@@ -311,7 +330,6 @@ export default function StudyWorkbench() {
     if (session.kit.requestedQuizCount) {
       setQuizCount(session.kit.requestedQuizCount);
     }
-    setMathMode(Boolean(session.kit.mathMode));
     setKitVersion((prev) => prev + 1);
     setQuizVersion((prev) => prev + 1);
     setKnownCardIds([]);
@@ -392,7 +410,7 @@ export default function StudyWorkbench() {
       const requestBody = {
         action: 'quiz_only' as const,
         quizCount: targetCount,
-        mathMode: Boolean(studyKit.mathMode),
+        mathMode: true,
         studyMode,
         thinkingChoice,
         useWebSearch: false,
@@ -516,8 +534,8 @@ export default function StudyWorkbench() {
         ? 'Checking materials & live search (max 1)'
         : 'Reading and validating your materials',
       detail: useWebSearch
-        ? 'Auto-continues from your materials if search quota is hit.'
-        : `Building ${flashcardCount} flashcards & ${quizCount} quiz questions with Gemini 4 Helium.`,
+        ? 'Auto-continues from your materials if search is unavailable.'
+        : `Building ${flashcardCount} flashcards & ${quizCount} quiz questions.`,
       elapsedMs: 0,
       searchQueriesUsed: 0,
       searchFallback: false,
@@ -842,14 +860,11 @@ export default function StudyWorkbench() {
                 onValidationError={setValidationError}
                 thinkingChoice={thinkingChoice}
                 onThinkingChoiceChange={setThinkingChoice}
-                useWebSearch={useWebSearch}
-                onUseWebSearchChange={setUseWebSearch}
+                onUnavailableSearchClick={() => showToast(SEARCH_UNAVAILABLE_TOAST)}
                 flashcardCount={flashcardCount}
                 onFlashcardCountChange={setFlashcardCount}
                 quizCount={quizCount}
                 onQuizCountChange={setQuizCount}
-                mathMode={mathMode}
-                onMathModeChange={setMathMode}
                 textareaRef={textareaRef}
               />
             </div>
@@ -868,7 +883,6 @@ export default function StudyWorkbench() {
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-[var(--accent-text)]">
                           {studyKit.subject} · {studyMode}
-                          {studyKit.mathMode ? ' · Math' : ''}
                           {studyKit.thinkingChoice ? ` · ${studyKit.thinkingChoice} thinking` : ''}
                           {studyKit.generationMeta?.durationMs
                             ? ` · ${Math.max(1, Math.round(studyKit.generationMeta.durationMs / 1000))}s`
@@ -1171,7 +1185,7 @@ export default function StudyWorkbench() {
                           key={`fc-${kitVersion}`}
                           cards={studyKit.flashcards}
                           knownIds={knownCardIds}
-                          mathMode={Boolean(studyKit.mathMode)}
+                          mathMode
                           onToggleKnown={(id) =>
                             setKnownCardIds((prev) =>
                               prev.includes(id)
@@ -1186,7 +1200,7 @@ export default function StudyWorkbench() {
                           key={`qz-${kitVersion}-${quizVersion}`}
                           questions={studyKit.quiz}
                           answers={quizAnswers}
-                          mathMode={Boolean(studyKit.mathMode)}
+                          mathMode
                           defaultQuizCount={studyKit.requestedQuizCount ?? quizCount}
                           isRegenerating={isRegeneratingQuiz}
                           regenError={quizRegenError}
@@ -1203,7 +1217,7 @@ export default function StudyWorkbench() {
                           key={`pl-${kitVersion}`}
                           steps={studyKit.studyPlan}
                           completedSteps={completedSteps}
-                          mathMode={Boolean(studyKit.mathMode)}
+                          mathMode
                           onToggleStep={(num) =>
                             setCompletedSteps((prev) =>
                               prev.includes(num)
@@ -1230,12 +1244,38 @@ export default function StudyWorkbench() {
             <span className="flex flex-wrap items-center gap-2">
               <span>4 studio themes</span>
               <span aria-hidden="true">·</span>
-              <span>Server-side Gemini API</span>
+              <span>Instant study kits</span>
               <span aria-hidden="true">·</span>
               <span>Zero sign-in required</span>
             </span>
           </div>
         </footer>
+        <AnimatePresence>
+          {toastMessage && (
+            <motion.div
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: -12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="studio-float fixed left-1/2 top-20 z-50 flex w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-4 py-3 text-xs font-medium text-[var(--ink)] shadow-[var(--shadow-float)] sm:w-auto sm:max-w-lg sm:text-sm"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Globe className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
+                <span className="leading-snug sm:whitespace-nowrap">{toastMessage}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                aria-label="Dismiss notification"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </MotionConfig>
   );

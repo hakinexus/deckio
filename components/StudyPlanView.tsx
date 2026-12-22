@@ -26,7 +26,7 @@ export default function StudyPlanView({
   completedSteps,
   onToggleStep,
   onResetPlan,
-  mathMode = false,
+  mathMode = true,
 }: StudyPlanViewProps) {
   const [activeTimerStep, setActiveTimerStep] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState(false);

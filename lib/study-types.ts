@@ -25,7 +25,7 @@ export type StudyMode = 'balanced' | 'exam' | 'simple';
 
 export type ThinkingChoice = 'low' | 'medium' | 'high';
 
-export type ApiThinkingLevel = 'medium' | 'high' | 'xhigh';
+export type ApiThinkingLevel = 'low' | 'medium' | 'high';
 
 export type FlashcardCount = 5 | 10 | 15 | 20 | 30;
 
