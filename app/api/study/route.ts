@@ -12,6 +12,7 @@ import {
   sanitizeGroundingSources,
   validateTextNotes,
   validateUploadedImage,
+  validateUploadedPdf,
 } from '@/lib/study-utils';
 import type {
   ApiThinkingLevel,
@@ -135,10 +136,10 @@ const STUDY_KIT_SCHEMA = {
 
 const SYSTEM_INSTRUCTION = [
   'You are StudySnap AI, a sharp and supportive high school tutor.',
-  'Convert the student’s raw class notes or photo of textbook/notebook pages into an accurate, exam-ready study kit.',
+  'Convert the student’s raw class notes, uploaded PDF document, .txt file, or photo of textbook/notebook pages into an accurate, exam-ready study kit.',
   'Rules:',
-  '- Ground every single fact, term, flashcard, quiz question, and study step strictly in the provided notes or image.',
-  '- If an image contains handwritten or printed notes, carefully transcribe and interpret the content before generating the study kit.',
+  '- Ground every single fact, term, flashcard, quiz question, and study step strictly in the provided notes, PDF document, or image.',
+  '- If an image or PDF contains handwritten/printed notes, slides, diagrams, or dense textbook pages, carefully read and interpret all relevant content before generating the study kit.',
   '- Produce between 3 and 5 concise summary takeaways (no filler).',
   '- Produce exactly 5 flashcards designed for active recall with crisp hints.',
   '- Produce exactly 5 multiple-choice quiz questions with exactly 4 plausible, distinct options each and a verified zero-based correctIndex (0-3). Vary correctIndex across questions rather than always picking 0.',
@@ -284,6 +285,11 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
   };
 }
 
+type ModelInputBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mime_type: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
+  | { type: 'document'; mime_type: 'application/pdf'; data: string };
+
 function buildInputBlocks(
   body: unknown
 ):
@@ -294,10 +300,7 @@ function buildInputBlocks(
       apiThinkingLevel: ApiThinkingLevel;
       useWebSearch: boolean;
       wantsStream: boolean;
-      inputBlocks: Array<
-        | { type: 'text'; text: string }
-        | { type: 'image'; mime_type: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
-      >;
+      inputBlocks: ModelInputBlock[];
     }
   | { ok: false; status: number; error: string } {
   if (!body || typeof body !== 'object') {
@@ -307,6 +310,7 @@ function buildInputBlocks(
   const {
     notes,
     image,
+    pdf,
     studyMode: rawStudyMode,
     thinkingChoice: rawThinkingChoice,
     useWebSearch: rawUseWebSearch,
@@ -314,6 +318,7 @@ function buildInputBlocks(
   } = body as {
     notes?: unknown;
     image?: unknown;
+    pdf?: unknown;
     studyMode?: unknown;
     thinkingChoice?: unknown;
     useWebSearch?: unknown;
@@ -327,19 +332,25 @@ function buildInputBlocks(
   const wantsStream = rawStream === true;
   const hasNotes = typeof notes === 'string' && notes.trim().length > 0;
   const hasImage = image !== undefined && image !== null;
+  const hasPdf = pdf !== undefined && pdf !== null;
 
-  if (!hasNotes && !hasImage) {
+  if (hasImage && hasPdf) {
     return {
       ok: false,
       status: 400,
-      error: 'Please paste class notes or upload a photo of your notes before generating.',
+      error: 'Please upload either an image or a PDF document at a time.',
     };
   }
 
-  const inputBlocks: Array<
-    | { type: 'text'; text: string }
-    | { type: 'image'; mime_type: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
-  > = [];
+  if (!hasNotes && !hasImage && !hasPdf) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Please paste class notes or upload a PDF, .txt file, or photo before generating.',
+    };
+  }
+
+  const inputBlocks: ModelInputBlock[] = [];
 
   if (hasImage) {
     const imageCheck = validateUploadedImage(image);
@@ -353,8 +364,20 @@ function buildInputBlocks(
     });
   }
 
+  if (hasPdf) {
+    const pdfCheck = validateUploadedPdf(pdf);
+    if (!pdfCheck.valid) {
+      return { ok: false, status: 400, error: pdfCheck.error };
+    }
+    inputBlocks.push({
+      type: 'document',
+      mime_type: 'application/pdf',
+      data: pdfCheck.value.base64,
+    });
+  }
+
   if (hasNotes) {
-    if (hasImage) {
+    if (hasImage || hasPdf) {
       const caption = (notes as string).trim();
       if (caption.length > MAX_NOTES_LENGTH) {
         return {
@@ -365,7 +388,9 @@ function buildInputBlocks(
       }
       inputBlocks.push({
         type: 'text',
-        text: `Additional student context for the uploaded page:\n${caption}`,
+        text: hasPdf
+          ? `Additional student context for the uploaded PDF document:\n${caption}`
+          : `Additional student context for the uploaded page:\n${caption}`,
       });
     } else {
       const textCheck = validateTextNotes(notes as string);
@@ -377,6 +402,11 @@ function buildInputBlocks(
         text: `Create a complete study kit from these class notes:\n\n${textCheck.value}`,
       });
     }
+  } else if (hasPdf) {
+    inputBlocks.push({
+      type: 'text',
+      text: 'Read this uploaded PDF document carefully and create a complete study kit from it. If the document is unreadable, blank, or contains no study content, explain clearly in the summary.',
+    });
   } else {
     inputBlocks.push({
       type: 'text',
@@ -454,10 +484,7 @@ function finalizeStudyKit(params: {
 
 async function runSingleNonStreamAttempt(params: {
   ai: GoogleGenAI;
-  inputBlocks: Array<
-    | { type: 'text'; text: string }
-    | { type: 'image'; mime_type: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
-  >;
+  inputBlocks: ModelInputBlock[];
   studyMode: StudyMode;
   apiThinkingLevel: ApiThinkingLevel;
   useSearchTool: boolean;

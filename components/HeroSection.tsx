@@ -4,8 +4,8 @@ import { motion } from 'motion/react';
 import {
   ArrowDownRight,
   BookMarked,
+  FileUp,
   HelpCircle,
-  ImagePlus,
   Layers,
   ListChecks,
 } from 'lucide-react';
@@ -79,7 +79,7 @@ export default function HeroSection({
         </h1>
 
         <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[var(--ink-secondary)] sm:text-[17px]">
-          Paste your lecture notes or upload a photo of a textbook page. Get a concise summary, five flip flashcards, a scored quiz, and a timed study plan built straight from your own material.
+          Paste your lecture notes or upload a PDF, .txt file, or photo of a textbook page. Get a concise summary, five flip flashcards, a scored quiz, and a timed study plan built straight from your own material.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -100,8 +100,8 @@ export default function HeroSection({
             onClick={onUploadPhoto}
             className="flex min-h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-5 py-3 text-sm font-semibold text-[var(--ink)] shadow-xs transition-colors duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface-elevated)] active:scale-[0.98]"
           >
-            <ImagePlus className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
-            <span>Upload a Photo</span>
+            <FileUp className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
+            <span>Upload a File</span>
           </button>
         </div>
 

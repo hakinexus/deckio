@@ -37,6 +37,7 @@ import type {
   StudyTab,
   ThinkingChoice,
   UploadedImagePayload,
+  UploadedPdfPayload,
 } from '@/lib/study-types';
 import {
   calculateQuizScore,
@@ -173,6 +174,8 @@ export default function StudyWorkbench() {
   const [notes, setNotes] = useState('');
   const [image, setImage] = useState<UploadedImagePayload | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [pdf, setPdf] = useState<UploadedPdfPayload | null>(null);
+  const [loadedTextFileName, setLoadedTextFileName] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<StudyTab>('summary');
   const [studyKit, setStudyKit] = useState<StudyKit | null>(null);
@@ -263,6 +266,8 @@ export default function StudyWorkbench() {
     setNotes('');
     setImage(null);
     setImagePreviewUrl(null);
+    setPdf(null);
+    setLoadedTextFileName(null);
     setValidationError(null);
     setApiError(null);
   }
@@ -339,8 +344,10 @@ export default function StudyWorkbench() {
         setValidationError(check.error);
         return;
       }
-    } else if (!image) {
-      setValidationError('Please upload a photo of your notes or switch to Paste Notes.');
+    } else if (!image && !pdf) {
+      setValidationError(
+        'Please upload a PDF, .txt file, or photo of your notes, or switch to Paste Notes.'
+      );
       return;
     }
 
@@ -368,7 +375,16 @@ export default function StudyWorkbench() {
 
     try {
       const payload =
-        mode === 'image' && image
+        mode === 'image' && pdf
+          ? {
+              pdf,
+              notes: notes.trim() || undefined,
+              studyMode,
+              thinkingChoice,
+              useWebSearch,
+              stream: true,
+            }
+          : mode === 'image' && image
           ? {
               image,
               notes: notes.trim() || undefined,
@@ -657,12 +673,34 @@ export default function StudyWorkbench() {
                 image={image}
                 imagePreviewUrl={imagePreviewUrl}
                 onImageSelected={(payload, previewUrl) => {
+                  setPdf(null);
                   setImage(payload);
                   setImagePreviewUrl(previewUrl);
                 }}
                 onImageClear={() => {
                   setImage(null);
                   setImagePreviewUrl(null);
+                }}
+                pdf={pdf}
+                onPdfSelected={(payload) => {
+                  setImage(null);
+                  setImagePreviewUrl(null);
+                  setPdf(payload);
+                }}
+                onPdfClear={() => {
+                  setPdf(null);
+                }}
+                loadedTextFileName={loadedTextFileName}
+                onTextFileLoaded={(content, fileName) => {
+                  setPdf(null);
+                  setImage(null);
+                  setImagePreviewUrl(null);
+                  setNotes(content);
+                  setLoadedTextFileName(fileName);
+                  setMode('text');
+                }}
+                onClearLoadedTextFile={() => {
+                  setLoadedTextFileName(null);
                 }}
                 onClearAll={handleClearAll}
                 onGenerate={handleGenerate}
@@ -832,7 +870,7 @@ export default function StudyWorkbench() {
                         Four tools, generated in one pass
                       </h2>
                       <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-                        Paste your notes or upload a photo on the left to build your personalized study kit.
+                        Paste your notes or upload a PDF, .txt file, or photo on the left to build your personalized study kit.
                       </p>
 
                       <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -970,7 +1008,7 @@ export default function StudyWorkbench() {
                         onClick={openPhotoUploader}
                         className="text-xs font-semibold text-[var(--accent-text)] underline-offset-4 hover:underline"
                       >
-                        Upload a textbook photo
+                        Upload a PDF, .txt, or photo
                       </button>
                     </div>
                   </div>

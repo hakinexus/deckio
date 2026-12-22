@@ -11,17 +11,22 @@ import type {
   StudyPlanStep,
   ThinkingChoice,
   UploadedImagePayload,
+  UploadedPdfPayload,
 } from './study-types';
 
 export const MAX_NOTES_LENGTH = 20000;
 export const MIN_NOTES_LENGTH = 20;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded limit
+export const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB decoded limit
+export const MAX_TXT_BYTES = 2 * 1024 * 1024; // 2 MB raw file size cap
 export const MAX_SAVED_SESSIONS = 8;
 export const ALLOWED_IMAGE_MIME_TYPES = new Set<string>([
   'image/png',
   'image/jpeg',
   'image/webp',
 ]);
+export const ALLOWED_PDF_MIME_TYPES = new Set<string>(['application/pdf']);
+export const ALLOWED_TEXT_MIME_TYPES = new Set<string>(['text/plain']);
 
 export function normalizeStudyMode(value: unknown): StudyMode {
   if (value === 'exam' || value === 'simple' || value === 'balanced') {
@@ -318,6 +323,101 @@ export function validateUploadedImage(
       fileName,
     },
   };
+}
+
+export function formatFileSize(bytes: number): string {
+  const safe = Math.max(0, Math.round(bytes));
+  if (safe < 1024) return `${safe} B`;
+  if (safe < 1024 * 1024) return `${Math.round(safe / 1024)} KB`;
+  return `${(safe / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function classifyUploadFile(file: {
+  type?: string;
+  name?: string;
+}): 'image' | 'pdf' | 'text' | 'unsupported' {
+  const mime = (file.type || '').trim().toLowerCase();
+  const name = (file.name || '').trim().toLowerCase();
+
+  if (ALLOWED_IMAGE_MIME_TYPES.has(mime)) return 'image';
+  if (ALLOWED_PDF_MIME_TYPES.has(mime)) return 'pdf';
+  if (ALLOWED_TEXT_MIME_TYPES.has(mime)) return 'text';
+
+  if (/\.(png|jpe?g|webp)$/.test(name)) return 'image';
+  if (/\.pdf$/.test(name)) return 'pdf';
+  if (/\.txt$/.test(name)) return 'text';
+
+  return 'unsupported';
+}
+
+export function validateUploadedPdf(
+  pdf: unknown
+): { valid: true; value: UploadedPdfPayload } | { valid: false; error: string } {
+  if (!pdf || typeof pdf !== 'object') {
+    return { valid: false, error: 'Invalid PDF upload payload.' };
+  }
+  const candidate = pdf as Record<string, unknown>;
+  const mimeType = typeof candidate.mimeType === 'string' ? candidate.mimeType.trim() : '';
+  const base64 = typeof candidate.base64 === 'string' ? candidate.base64.trim() : '';
+  const fileName =
+    typeof candidate.fileName === 'string' ? candidate.fileName.slice(0, 160) : undefined;
+
+  if (mimeType !== 'application/pdf') {
+    return { valid: false, error: 'Please upload a valid PDF document (.pdf).' };
+  }
+  if (!base64 || !/^[A-Za-z0-9+/=]+$/.test(base64)) {
+    return {
+      valid: false,
+      error: 'The uploaded PDF data could not be read. Try choosing the file again.',
+    };
+  }
+  const byteSize = estimateBase64Bytes(base64);
+  if (byteSize === 0 || byteSize > MAX_PDF_BYTES) {
+    return {
+      valid: false,
+      error: 'PDF must be smaller than 10 MB. Try compressing it or splitting into fewer pages.',
+    };
+  }
+  // Base64 encoding of "%PDF-" header starts with "JVBERi0"
+  if (!base64.startsWith('JVBERi0')) {
+    return {
+      valid: false,
+      error: 'This file does not appear to be a valid PDF document.',
+    };
+  }
+
+  return {
+    valid: true,
+    value: {
+      base64,
+      mimeType: 'application/pdf',
+      fileName,
+      sizeBytes: byteSize,
+    },
+  };
+}
+
+export function validateTextFileContent(
+  raw: string
+): { valid: true; value: string } | { valid: false; error: string } {
+  const withoutBom = raw.replace(/^\uFEFF/, '');
+  const trimmed = withoutBom.trim();
+  if (!trimmed) {
+    return { valid: false, error: 'That .txt file is empty. Choose a file with class notes inside.' };
+  }
+  if (trimmed.length < MIN_NOTES_LENGTH) {
+    return {
+      valid: false,
+      error: `That .txt file is too short (at least ${MIN_NOTES_LENGTH} characters required).`,
+    };
+  }
+  if (trimmed.length > MAX_NOTES_LENGTH) {
+    return {
+      valid: false,
+      error: `That .txt file has ${trimmed.length.toLocaleString()} characters. Keep it under ${MAX_NOTES_LENGTH.toLocaleString()} characters.`,
+    };
+  }
+  return { valid: true, value: trimmed };
 }
 
 function asCleanString(value: unknown, fallback = ''): string {

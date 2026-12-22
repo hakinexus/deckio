@@ -105,9 +105,17 @@ export interface UploadedImagePayload {
   fileName?: string;
 }
 
+export interface UploadedPdfPayload {
+  base64: string;
+  mimeType: 'application/pdf';
+  fileName?: string;
+  sizeBytes?: number;
+}
+
 export interface StudyApiRequest {
   notes?: string;
   image?: UploadedImagePayload;
+  pdf?: UploadedPdfPayload;
   studyMode?: StudyMode;
   thinkingChoice?: ThinkingChoice;
   useWebSearch?: boolean;

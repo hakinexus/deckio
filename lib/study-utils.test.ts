@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateQuizScore,
+  classifyUploadFile,
   countWords,
   detectJsonProgress,
   estimateBase64Bytes,
   estimateReadMinutes,
   extractJsonText,
   formatCountdown,
+  formatFileSize,
   formatSseEvent,
   formatStudyKitAsMarkdown,
   mapThinkingChoiceToApiLevel,
@@ -19,8 +21,10 @@ import {
   shuffleItems,
   stepIndex,
   upsertSavedSession,
+  validateTextFileContent,
   validateTextNotes,
   validateUploadedImage,
+  validateUploadedPdf,
 } from './study-utils';
 
 const VALID_SAMPLE_KIT = {
@@ -315,4 +319,55 @@ test('formatSseEvent and parseSseChunk handle complete and split SSE frames clea
   assert.equal(second.events[0].event, 'complete');
   assert.deepEqual(JSON.parse(second.events[0].data), { ok: true });
   assert.equal(second.rest, '');
+});
+
+test('classifyUploadFile detects images, pdf, and txt using MIME or filename fallback', () => {
+  assert.equal(classifyUploadFile({ type: 'application/pdf', name: 'notes' }), 'pdf');
+  assert.equal(classifyUploadFile({ type: '', name: 'chapter-4.PDF' }), 'pdf');
+  assert.equal(classifyUploadFile({ type: 'text/plain', name: 'outline.log' }), 'text');
+  assert.equal(classifyUploadFile({ type: '', name: 'lecture.txt' }), 'text');
+  assert.equal(classifyUploadFile({ type: 'image/webp', name: 'board.webp' }), 'image');
+  assert.equal(classifyUploadFile({ type: 'application/zip', name: 'archive.zip' }), 'unsupported');
+});
+
+test('formatFileSize formats bytes, kilobytes, and megabytes cleanly', () => {
+  assert.equal(formatFileSize(512), '512 B');
+  assert.equal(formatFileSize(2048), '2 KB');
+  assert.equal(formatFileSize(1536 * 1024), '1.5 MB');
+});
+
+test('validateUploadedPdf validates MIME, base64, and PDF magic header', () => {
+  const validBase64 = Buffer.from('%PDF-1.4\n%StudySnap test\n').toString('base64');
+  const ok = validateUploadedPdf({
+    mimeType: 'application/pdf',
+    base64: validBase64,
+    fileName: 'bio.pdf',
+  });
+  assert.equal(ok.valid, true);
+  if (ok.valid) {
+    assert.equal(ok.value.fileName, 'bio.pdf');
+    assert.ok((ok.value.sizeBytes ?? 0) > 10);
+  }
+
+  const fakeHeader = Buffer.from('not a pdf file at all').toString('base64');
+  assert.equal(
+    validateUploadedPdf({ mimeType: 'application/pdf', base64: fakeHeader }).valid,
+    false
+  );
+  assert.equal(
+    validateUploadedPdf({ mimeType: 'text/plain', base64: validBase64 }).valid,
+    false
+  );
+});
+
+test('validateTextFileContent strips BOM and validates bounds', () => {
+  const bomText = '\uFEFF  Mitosis divides a eukaryotic cell nucleus into two identical daughter nuclei.  ';
+  const ok = validateTextFileContent(bomText);
+  assert.equal(ok.valid, true);
+  if (ok.valid) {
+    assert.ok(ok.value.startsWith('Mitosis'));
+  }
+  assert.equal(validateTextFileContent('   ').valid, false);
+  assert.equal(validateTextFileContent('short').valid, false);
+  assert.equal(validateTextFileContent('a'.repeat(20001)).valid, false);
 });

@@ -8,19 +8,29 @@ import {
   ArrowRight,
   Brain,
   FileText,
+  FileUp,
   Globe,
-  ImagePlus,
   Loader2,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
-import type { InputMode, ThinkingChoice, UploadedImagePayload } from '@/lib/study-types';
+import type {
+  InputMode,
+  ThinkingChoice,
+  UploadedImagePayload,
+  UploadedPdfPayload,
+} from '@/lib/study-types';
 import {
-  ALLOWED_IMAGE_MIME_TYPES,
   MAX_IMAGE_BYTES,
   MAX_NOTES_LENGTH,
+  MAX_PDF_BYTES,
+  MAX_TXT_BYTES,
+  classifyUploadFile,
   countWords,
   estimateReadMinutes,
+  formatFileSize,
+  validateTextFileContent,
 } from '@/lib/study-utils';
 
 interface InputPanelProps {
@@ -32,6 +42,12 @@ interface InputPanelProps {
   imagePreviewUrl: string | null;
   onImageSelected: (payload: UploadedImagePayload, previewUrl: string) => void;
   onImageClear: () => void;
+  pdf: UploadedPdfPayload | null;
+  onPdfSelected: (payload: UploadedPdfPayload) => void;
+  onPdfClear: () => void;
+  loadedTextFileName: string | null;
+  onTextFileLoaded: (content: string, fileName: string) => void;
+  onClearLoadedTextFile: () => void;
   onClearAll: () => void;
   onGenerate: () => void;
   isLoading: boolean;
@@ -63,6 +79,12 @@ export default function InputPanel({
   imagePreviewUrl,
   onImageSelected,
   onImageClear,
+  pdf,
+  onPdfSelected,
+  onPdfClear,
+  loadedTextFileName,
+  onTextFileLoaded,
+  onClearLoadedTextFile,
   onClearAll,
   onGenerate,
   isLoading,
@@ -81,16 +103,92 @@ export default function InputPanel({
   const wordCount = countWords(notes);
   const charCount = notes.length;
   const readMins = estimateReadMinutes(notes);
+  const hasAnyInput = notes.trim().length > 0 || Boolean(image) || Boolean(pdf);
 
-  function processImageFile(file: File) {
-    if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
-      onValidationError('Please choose a PNG, JPG, or WebP image file.');
+  function processUploadedFile(file: File) {
+    const kind = classifyUploadFile(file);
+
+    if (kind === 'unsupported') {
+      onValidationError('Please choose a PDF (.pdf), text file (.txt), or PNG/JPG/WebP photo.');
       return;
     }
+
+    if (kind === 'text') {
+      if (file.size > MAX_TXT_BYTES) {
+        onValidationError('Text file must be smaller than 2 MB.');
+        return;
+      }
+      file
+        .text()
+        .then((raw) => {
+          const check = validateTextFileContent(raw);
+          if (!check.valid) {
+            onValidationError(check.error);
+            return;
+          }
+          onValidationError(null);
+          onTextFileLoaded(check.value, file.name || 'notes.txt');
+        })
+        .catch(() => {
+          onValidationError('Could not read the selected .txt file.');
+        });
+      return;
+    }
+
+    if (kind === 'pdf') {
+      if (file.size > MAX_PDF_BYTES) {
+        onValidationError(
+          'PDF must be smaller than 10 MB. Try compressing it or splitting into fewer pages.'
+        );
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result;
+        if (typeof result !== 'string') {
+          onValidationError('Could not read the selected PDF file.');
+          return;
+        }
+        const commaIndex = result.indexOf(',');
+        if (commaIndex === -1) {
+          onValidationError('Could not parse the selected PDF file.');
+          return;
+        }
+        const base64 = result.slice(commaIndex + 1).trim();
+        if (!base64.startsWith('JVBERi0')) {
+          onValidationError('This file does not appear to be a valid PDF document.');
+          return;
+        }
+        onValidationError(null);
+        onPdfSelected({
+          base64,
+          mimeType: 'application/pdf',
+          fileName: file.name || 'document.pdf',
+          sizeBytes: file.size,
+        });
+        onModeChange('image');
+      };
+      reader.onerror = () => {
+        onValidationError('Could not read the selected PDF file.');
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    // Image branch
     if (file.size > MAX_IMAGE_BYTES) {
       onValidationError('Image must be smaller than 4 MB. Try cropping or compressing the photo.');
       return;
     }
+
+    const mimeType =
+      file.type === 'image/png' || file.type === 'image/jpeg' || file.type === 'image/webp'
+        ? file.type
+        : /\.png$/i.test(file.name)
+        ? 'image/png'
+        : /\.webp$/i.test(file.name)
+        ? 'image/webp'
+        : 'image/jpeg';
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -109,11 +207,12 @@ export default function InputPanel({
       onImageSelected(
         {
           base64,
-          mimeType: file.type as UploadedImagePayload['mimeType'],
+          mimeType,
           fileName: file.name || 'notes-photo',
         },
         result
       );
+      onModeChange('image');
     };
     reader.onerror = () => {
       onValidationError('Could not read the selected image file.');
@@ -123,15 +222,15 @@ export default function InputPanel({
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) processImageFile(file);
+    if (file) processUploadedFile(file);
     event.target.value = '';
   }
 
-  function handleDrop(event: React.DragEvent<HTMLDivElement>) {
+  function handleDrop(event: React.DragEvent<HTMLElement>) {
     event.preventDefault();
     setIsDragging(false);
     const file = event.dataTransfer.files?.[0];
-    if (file) processImageFile(file);
+    if (file) processUploadedFile(file);
   }
 
   function handlePaste(event: React.ClipboardEvent<HTMLDivElement>) {
@@ -139,12 +238,11 @@ export default function InputPanel({
     if (!items) return;
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
-      if (item.type.startsWith('image/')) {
+      if (item.type.startsWith('image/') || item.type === 'application/pdf') {
         const file = item.getAsFile();
         if (file) {
           event.preventDefault();
-          onModeChange('image');
-          processImageFile(file);
+          processUploadedFile(file);
           return;
         }
       }
@@ -158,12 +256,34 @@ export default function InputPanel({
     }
   }
 
+  const hasAttachment = Boolean(pdf || imagePreviewUrl);
+
   return (
     <section
       aria-label="Study material input"
       onPaste={handlePaste}
+      onDragOver={(event) => {
+        if (mode === 'text' && Array.from(event.dataTransfer.types).includes('Files')) {
+          event.preventDefault();
+        }
+      }}
+      onDrop={(event) => {
+        if (mode === 'text' && event.dataTransfer.files.length > 0) {
+          handleDrop(event);
+        }
+      }}
       className="studio-card flex flex-col rounded-3xl p-4 sm:p-5"
     >
+      {/* Hidden shared file input for PDF, TXT, and Images */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,application/pdf,.pdf,text/plain,.txt"
+        onChange={handleFileChange}
+        className="sr-only"
+        aria-label="Choose a PDF, text file, or photo of your class notes"
+      />
+
       {/* Segmented Mode Bar */}
       <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3.5">
         <div
@@ -221,12 +341,12 @@ export default function InputPanel({
                 aria-hidden="true"
               />
             )}
-            <ImagePlus className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
-            <span className="relative z-10">Upload Photo</span>
+            <FileUp className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+            <span className="relative z-10">Upload File</span>
           </button>
         </div>
 
-        {(notes.trim().length > 0 || image) && (
+        {hasAnyInput && (
           <button
             type="button"
             onClick={onClearAll}
@@ -240,7 +360,7 @@ export default function InputPanel({
         )}
       </div>
 
-      {/* Main Editor / Scanner */}
+      {/* Main Editor / File Dropzone */}
       <div className="mt-4 flex flex-col gap-3.5">
         {mode === 'text' ? (
           <div className="flex flex-col gap-2">
@@ -273,6 +393,26 @@ export default function InputPanel({
               </div>
             </div>
 
+            {loadedTextFileName && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)]/55 px-3 py-1.5 text-xs">
+                <span className="flex min-w-0 items-center gap-1.5 text-[var(--ink)]">
+                  <FileText
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-medium">Loaded {loadedTextFileName}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onClearLoadedTextFile}
+                  aria-label="Remove loaded file label"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             <textarea
               ref={textareaRef}
               id="class-notes-input"
@@ -282,7 +422,7 @@ export default function InputPanel({
                 if (validationError) onValidationError(null);
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Paste messy lecture notes, bullet fragments, formulas, or textbook excerpts..."
+              placeholder="Paste messy lecture notes, bullet fragments, formulas, or drop a .txt / .pdf file..."
               maxLength={MAX_NOTES_LENGTH}
               rows={11}
               className={`min-h-[248px] w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-3.5 text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/85 transition-all duration-150 focus:border-[var(--accent)] focus:bg-[var(--surface-elevated)] focus:shadow-[0_0_0_3px_var(--accent-ring)] focus:outline-none sm:min-h-[288px] ${
@@ -290,9 +430,9 @@ export default function InputPanel({
               }`}
             />
 
-            <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
-              <span>Tip: Paste an image with Ctrl+V anytime</span>
-              <span className="font-mono-nums">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+              <span className="truncate">Tip: Drop a .pdf, .txt, or photo anytime</span>
+              <span className="font-mono-nums shrink-0">
                 {charCount.toLocaleString()}/{MAX_NOTES_LENGTH.toLocaleString()}
               </span>
             </div>
@@ -301,23 +441,15 @@ export default function InputPanel({
           <div className="flex flex-col gap-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-                Snap or upload page
+                Upload PDF, TXT, or photo
               </span>
               <span className="text-[11px] text-[var(--ink-muted)]">
-                PNG, JPG, WebP · Max 4 MB
+                <span className="sm:hidden">PDF · TXT · Image</span>
+                <span className="hidden sm:inline">PDF 10 MB · TXT · Photo 4 MB</span>
               </span>
             </div>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleFileChange}
-              className="sr-only"
-              aria-label="Choose an image of your class notes"
-            />
-
-            {!imagePreviewUrl ? (
+            {!hasAttachment ? (
               <div
                 onDragOver={(event) => {
                   event.preventDefault();
@@ -331,7 +463,7 @@ export default function InputPanel({
                     : 'border-[var(--border-strong)] bg-[var(--canvas)] hover:border-[var(--accent)]/60'
                 }`}
               >
-                {/* Scanner viewfinder corners */}
+                {/* Viewfinder corners */}
                 <span className="pointer-events-none absolute left-3 top-3 h-4 w-4 rounded-tl-md border-l-2 border-t-2 border-[var(--accent)]/60" aria-hidden="true" />
                 <span className="pointer-events-none absolute right-3 top-3 h-4 w-4 rounded-tr-md border-r-2 border-t-2 border-[var(--accent)]/60" aria-hidden="true" />
                 <span className="pointer-events-none absolute bottom-3 left-3 h-4 w-4 rounded-bl-md border-b-2 border-l-2 border-[var(--accent)]/60" aria-hidden="true" />
@@ -344,18 +476,61 @@ export default function InputPanel({
                   <Upload className="h-5 w-5" strokeWidth={2} />
                 </div>
                 <p className="font-display text-sm font-semibold text-[var(--ink)]">
-                  Drop a photo here, or paste from clipboard
+                  Drop a PDF, .txt file, or photo here
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-[var(--ink-muted)]">
-                  Handwritten notebooks, whiteboards, and textbook pages all work cleanly.
+                  Lecture slides, PDF handouts, plain text notes, and handwritten pages all work cleanly.
                 </p>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="mt-4 min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
                 >
-                  Choose Image File
+                  Choose File
                 </button>
+              </div>
+            ) : pdf ? (
+              <div className="flex min-h-[248px] flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--canvas)] sm:min-h-[268px]">
+                <div className="flex flex-1 flex-col items-center justify-center px-5 py-8 text-center">
+                  <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-xs">
+                    <FileText className="h-7 w-7" strokeWidth={1.75} aria-hidden="true" />
+                  </div>
+                  <p className="max-w-full truncate font-display text-sm font-semibold text-[var(--ink)]">
+                    {pdf.fileName || 'Uploaded document.pdf'}
+                  </p>
+                  <p className="font-mono-nums mt-1 text-xs text-[var(--ink-muted)]">
+                    PDF document
+                    {typeof pdf.sizeBytes === 'number'
+                      ? ` · ${formatFileSize(pdf.sizeBytes)}`
+                      : ''}
+                  </p>
+                  <p className="mt-3 max-w-xs text-xs leading-relaxed text-[var(--ink-secondary)]">
+                    Ready to read natively with Gemini 4 Helium. Add an optional focus note below if you only want specific chapters or topics.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface)]/70 px-3.5 py-2.5">
+                  <span className="truncate text-xs font-medium text-[var(--ink-secondary)]">
+                    {pdf.fileName || 'document.pdf'}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="text-[var(--accent-text)] hover:underline"
+                    >
+                      Replace
+                    </button>
+                    <span className="text-[var(--border-strong)]" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={onPdfClear}
+                      className="text-[var(--danger)] hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
               </div>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--canvas)]">
@@ -363,7 +538,7 @@ export default function InputPanel({
                   {/* Data URL preview from validated local FileReader */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={imagePreviewUrl}
+                    src={imagePreviewUrl ?? ''}
                     alt={image?.fileName ? `Uploaded notes: ${image.fileName}` : 'Uploaded notes preview'}
                     className="h-full w-full object-contain"
                   />
@@ -408,7 +583,11 @@ export default function InputPanel({
                   onNotesChange(event.target.value);
                   if (validationError) onValidationError(null);
                 }}
-                placeholder="e.g., Focus on the equations and graph labels"
+                placeholder={
+                  pdf
+                    ? 'e.g., Focus on Chapter 4 definitions'
+                    : 'e.g., Focus on equations and labels'
+                }
                 className="min-h-[42px] w-full rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3.5 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] transition-colors focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-ring)] focus:outline-none"
               />
             </div>

@@ -17,7 +17,7 @@ Highlights:
 - **Real-Time Progress Streaming**: Server-Sent Events (SSE) stream actual generation stages, live item counts, elapsed time, and a Cancel button while your study kit builds.
 - **Capped Live Search with Smart Fallback**: Optional Google Search grounding is strictly capped at **at most 1 query** per kit, with zero sub-agents, zero `429` retry loops, and one server-side `GEMINI_API_KEY`. If Search hits your key's quota limit, it transparently falls back to building directly from your notes with Gemini 4 Helium and shows a clear notice.
 - **Study Depth Modes**: Toggle between **Balanced**, **Exam Prep**, and **Simple** to tune Gemini's depth and quiz difficulty.
-- **Photo & Clipboard Upload**: Drop, browse, or paste (`Ctrl/Cmd+V`) a photo of handwritten notes or textbook pages (PNG, JPG, WebP up to 4 MB).
+- **PDF, .txt & Photo Upload**: Drop, browse, or paste a **PDF** (up to 10 MB, read natively by Gemini), a **`.txt` file** (loaded straight into the editor with BOM handling), or a **photo** of handwritten notes/textbook pages (PNG, JPG, WebP up to 4 MB).
 - **Saved Kits & Markdown Export**: Recent study kits stay saved in your browser (`localStorage`), and any kit downloads cleanly as `.md`.
 
 ## Tech Stack
